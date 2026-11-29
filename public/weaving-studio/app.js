@@ -55,8 +55,8 @@ function contextBack(fallback,label){
 }
 function go(to){
   const name=to.split('/')[0];
-  if(name==='sanko'||name==='service'){void openNative(name==='sanko'?'/liaojie/sanko':'/liaojie/services');return;}
-  const realm=['liao','publish','release'].includes(name)?'liao':'home';
+  if(name==='service'){void openNative('/liaojie/services');return;}
+  const realm=['liao','publish','release','sanko'].includes(name)?'liao':'home';
   if(realm!==document.body.dataset.home){void openNative((realm==='liao'?'/liaojie/studio':'/weaving/studio')+'#'+to);return;}
   $('dialog').close();stopRec();
   const here=location.hash.slice(1)||document.body.dataset.home;
@@ -236,14 +236,14 @@ function publish(){const pending=state.inbox.map(v=>({w:findW(v.id),n:v.n})).fil
 return page('發布作品','每個目的地使用指定的定稿版本。',panel('待安排的交接',choices(pending)||'<p>可從織光堂交接，或在下方選一份定稿。</p>')+panel('平台稿與實發紀錄',state.pubs.map(pubRow).join('')||'<p>尚無平台稿。</p>')+nativeRow('既有作品的發布交接','查看既有工作臺的定稿與交接','send','/liaojie/workbench')+more('從所有定稿選取',choices(all)||'<p>可先回織光堂確認作品定稿。</p>'),'liao','聊解室')}
 function release(r){if(!r)return missing();const w=findW(r.work),v=version(w,r.n);return page(r.channel+'發布稿',r.title+' · 固定版 V'+r.n,panel('來源與目的地','<span class="badge">'+esc(r.status)+'</span> '+(r.output?'<p>採用輸出 · '+esc(r.output.name)+'</p>':'')+btn('查看來源 V'+r.n,'seeVer',[r.work,r.n],'link')+(w?.type==='film'&&r.channel.includes('Reels')?tip('本次交接的是固定成片。Reels 在這裡記錄實際刊登位置。'):'')+(v?more('本次採用的成品',displaySnap(v.data)):''))+panel(r.channel==='噗浪'?'主噗與樓層':'平台配文',(r.channel==='噗浪'?r.parts.map((v,i)=>'<div class="entry">'+field(i?'第 '+i+' 樓':'主噗','floor'+i,v,true,'data-floor="'+i+'"')+btn(r.copied[i]?'已複製 · 再複製':'複製這一樓','copyFloor',[i],'tiny')+'</div>').join('')+btn('新增一樓','addFloor')+btn('依空行分樓','splitFloor'):field('配文或節目說明','caption',r.caption,true,'data-r="caption"'))+'<div class="inline-fields">'+field('安排日期','schedule',r.schedule,false,'type="date" data-r="schedule"')+field('實際發布日期','released',r.released,false,'type="date" data-r="released"')+'</div>'+field('發布連結（選填）','permalink',r.link,false,'type="url" data-r="link"')+field('交流回看','response',r.response,true,'data-r="response"')+'<div class="actions">'+btn('保存平台稿','saveRelease')+btn('標記已安排','scheduled')+btn('確認已發表（模擬）','published',[],'primary')+'</div>'),'publish','發布作品')}
 function render(){if(!ready)return;const parts=(location.hash.slice(1)||document.body.dataset.home).split('/');route=parts.shift();args=parts;theme();
-  if(['sanko','service'].includes(route)){void openNative(route==='sanko'?'/liaojie/sanko':'/liaojie/services');return;}
+  if(route==='service'){void openNative('/liaojie/services');return;}
   if(['card','cards','related','reading','compare'].includes(route)&&catalogs.cards!=='ready'){
     $('main').innerHTML=page('觀點與洞察','',collectionNote('cards'));return;
   }
   if(((['related','shuttle'].includes(route)&&!findS(args[0])) || (route==='edit'&&current()?.shuttle&&!findS(current().shuttle)) || (route==='forge'&&shuttleForges()[args[0]]?.target&&!findS(shuttleForges()[args[0]].target)))&&catalogs.catalog!=='ready'){
     $('main').innerHTML=page('織光杼','',collectionNote('catalog'));return;
   }
-  let body;switch(route){case 'home':body=home();break;case 'works':body=works();break;case 'edit':body=editor(current());break;case 'shuttles':body=shuttles();break;case 'shuttle':body=shuttle(findS(args[0]));break;case 'liao':body=liao();break;case 'publish':body=publish();break;case 'release':body=release(state.pubs.find(p=>p.id===args[0]));break;default:body=renderShuttleFlow(route,args)||missing()}
+  let body;switch(route){case 'home':body=home();break;case 'works':body=works();break;case 'edit':body=editor(current());break;case 'shuttles':body=shuttles();break;case 'shuttle':body=shuttle(findS(args[0]));break;case 'liao':body=liao();break;case 'publish':body=publish();break;case 'release':body=release(state.pubs.find(p=>p.id===args[0]));break;case 'sanko':body=sankoPage(args);break;default:body=renderShuttleFlow(route,args)||missing()}
 $('main').innerHTML=body;hydrate();if(errorMessage)showSave(errorMessage,true);}
 
 window.addEventListener('hashchange',()=>{

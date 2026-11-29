@@ -1,0 +1,33 @@
+/* 日上三更：沿用工作室的 stage-bar、production-unit；只補五步排列與照片縮圖 */
+.stage-bar.sanko-stages{grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr))}
+.sanko-photos{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.sanko-photos figure{margin:0;width:72px;height:92px;border-radius:12px;border:1px solid var(--line);background:var(--soft);display:grid;place-items:center;align-content:center;gap:4px;color:var(--accent)}
+.sanko-photos figcaption{font-size:.72rem;color:var(--muted)}
+.badge.sanko-warn{background:#faf0da;color:#7a5a1e}
+.checkline .badge{flex-shrink:0}
+
+.sanko-day .row{padding-block:10px}
+.sanko-entry-row .txt small:first-child{font-size:.78rem}
+.sanko-state{display:inline-block;margin-top:2px;padding:1px 8px;border-radius:7px;background:#faf0da;font-size:.75rem}
+.sanko-state.is-ok{background:#e6f3ee;color:#2c6b55}
+.sanko-savebar{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));z-index:4;background:var(--bg);padding:8px 0;border-top:1px solid var(--line)}
+.sanko-pick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.sanko-pick-grid button{display:grid;justify-items:center;gap:2px;padding:12px 8px;min-height:110px}
+.sanko-photo{display:grid;place-items:center;width:100%;aspect-ratio:4/3;border-radius:10px;background:var(--soft);color:var(--accent)}
+.sanko-pick-list{display:grid;gap:8px;margin:10px 0}
+.sanko-pick-list button{text-align:left;font-weight:500}
+.sanko-pick-grid button.selected,.sanko-pick-list button.selected{border-color:var(--accent);background:var(--soft)}
+.sanko-scale{border:0;padding:0;margin:10px 0}.sanko-scale legend{font-weight:600;font-size:.95rem;margin-bottom:2px}
+.sanko-scale .chips{margin:4px 0}.sanko-scale .chips button{min-width:44px}
+.sanko-article{white-space:pre-wrap;color:var(--ink);line-height:1.9}
+.sanko-scale-items{padding-left:20px}.sanko-scale-items li{margin:6px 0}
+
+.sanko-subnav{margin:0 0 4px}
+.sanko-seg{border-top:1px dashed var(--line);padding-top:8px;margin-top:4px}
+.sanko-seg.done .production-meta b{color:#2c6b55}
+
+.sanko-suggest,.sanko-picked{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}.sanko-suggest .txt,.sanko-picked .txt{flex:1;min-width:0}.sanko-suggest b,.sanko-picked b,.sanko-suggest small,.sanko-picked small{display:block;overflow-wrap:anywhere}.sanko-suggest small .badge{margin-left:6px}.sanko-picked pre{white-space:pre-wrap;font:inherit;font-size:.88rem;max-height:240px;overflow:auto}.sanko-picked{background:var(--soft);border-radius:10px;padding:10px 12px;margin-bottom:6px;border:0}
+.sanko-gap{border-style:dashed;background:transparent}.sanko-gap .production-meta{margin:0}
+.checkline input[type=radio]{width:auto;flex:0 0 auto;padding:0;margin:0;border:0}
+.sanko-photos a{display:block;width:72px;height:92px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--soft)}
+.sanko-photos img{width:100%;height:100%;object-fit:cover;display:block}

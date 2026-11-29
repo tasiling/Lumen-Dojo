@@ -14,6 +14,7 @@ import {
   saveCaptureEntry,
 } from "@/lib/dojo/captureStore";
 import { readLineImageBatch, setLineImageBatch, withLineImageBatchLock } from "@/lib/dojo/lineImageBatch";
+import { endSankoPhotoMode, handleSankoImage, isSankoEndCommand, isSankoStartCommand, startSankoPhotoMode } from "@/lib/dojo/sanko/line";
 import { randomUUID } from "node:crypto";
 import { receiveLinePages } from "@/lib/reading/clipStore";
 import { analyzeEnglishImage } from "@/lib/dojo/englishImageAnalysis";
@@ -200,6 +201,14 @@ async function handleLineCommand(event: LineWebhookEvent, command: string): Prom
   const payDate = parseWeekPayCommand(command, melbourneToday());
   if (payDate) {
     await replyWeekPay(replyToken, userId, payDate, melbourneToday());
+    return true;
+  }
+  if (isSankoStartCommand(command)) {
+    await startSankoPhotoMode(replyToken);
+    return true;
+  }
+  if (isSankoEndCommand(command)) {
+    await endSankoPhotoMode(replyToken);
     return true;
   }
   if (command === "銀行記帳") {
@@ -1109,6 +1118,8 @@ async function handleEvent(event: LineWebhookEvent, allowedUserId: string): Prom
   }
   if (userId !== allowedUserId) return;
   if (event.type === "message" && event.message?.type === "text") return handleText(event, userId);
+  // 日上三更收牌模式開著時，照片存進那一批，不進野採。
+  if (event.type === "message" && event.message?.type === "image" && await handleSankoImage(event)) return;
   if (event.type === "message" && event.message?.type === "image") return withLineImageBatchLock(userId, () => handleImage(event, userId));
   if (event.type === "postback") {
     const action = new URLSearchParams(event.postback?.data).get("action");

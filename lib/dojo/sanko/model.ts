@@ -1,0 +1,95 @@
+import { LearningError } from "../learningFoundation/model";
+
+/**
+ * 日上三更（聊解室）。一批一筆 DB-14 紀錄，內容是工作室畫面使用的整批資料；
+ * 另有一筆設定紀錄放候選池與「回歸週是否已建立」。資料一律存在 Notion。
+ */
+export const SANKO_BATCH_PREFIX = "行光日上三更批次-";
+export const SANKO_SETTINGS_TITLE = "行光日上三更設定";
+export const SANKO_PHOTO_MODE_TITLE = "行光日上三更收牌模式";
+
+/** Notion 文字欄最多 100 段 × 2000 字，留一點餘裕。 */
+export const SANKO_MAX_CHARS = 190_000;
+const idPattern = /^[A-Za-z0-9-]{3,40}$/;
+
+export type SankoBatchRecord = {
+  schema: 1;
+  recordType: "sanko-batch";
+  id: string;
+  revision: number;
+  updatedAt: string;
+  deletedAt: string | null;
+  data: Record<string, unknown>;
+};
+export type SankoPoolItem = { theme: string; from: string };
+export type SankoSettings = {
+  schema: 1;
+  recordType: "sanko-settings";
+  revision: number;
+  updatedAt: string;
+  seeded: boolean;
+  themePool: SankoPoolItem[];
+};
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+export function batchTitle(id: string) {
+  return SANKO_BATCH_PREFIX + id;
+}
+
+export function checkBatchId(value: unknown): string {
+  if (typeof value !== "string" || !idPattern.test(value)) throw new LearningError("找不到這一批日上三更。", 404);
+  return value;
+}
+
+export function checkRevision(value: unknown): number {
+  if (!Number.isSafeInteger(value) || (value as number) < 0) throw new LearningError("版本號不正確，請重新整理後再試。");
+  return value as number;
+}
+
+/** 整批資料由工作室畫面組成；這裡只確認是一批、編號一致、大小放得進 Notion。 */
+export function checkBatchData(id: string, value: unknown): Record<string, unknown> {
+  if (!isObject(value) || value.id !== id || !Array.isArray(value.days) || !isObject(value.entries))
+    throw new LearningError("這一批的資料不完整，沒有保存。");
+  if (JSON.stringify(value).length > SANKO_MAX_CHARS)
+    throw new LearningError("這一批的內容太多，放不進 Notion 的一筆紀錄。請把天數拆成兩批。", 413);
+  return value;
+}
+
+export function normalizeBatch(value: unknown): SankoBatchRecord | null {
+  if (!isObject(value) || value.recordType !== "sanko-batch" || typeof value.id !== "string" || !idPattern.test(value.id)) return null;
+  if (!Number.isSafeInteger(value.revision) || !isObject(value.data)) return null;
+  return {
+    schema: 1,
+    recordType: "sanko-batch",
+    id: value.id,
+    revision: value.revision as number,
+    updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : "",
+    deletedAt: typeof value.deletedAt === "string" ? value.deletedAt : null,
+    data: value.data,
+  };
+}
+
+function poolItems(value: unknown): SankoPoolItem[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((x) => isObject(x) && typeof x.theme === "string" && x.theme.trim()
+    ? [{ theme: x.theme.trim().slice(0, 400), from: typeof x.from === "string" ? x.from.slice(0, 120) : "" }]
+    : []).slice(0, 200);
+}
+
+export function normalizeSettings(value: unknown): SankoSettings {
+  const v = isObject(value) ? value : {};
+  return {
+    schema: 1,
+    recordType: "sanko-settings",
+    revision: Number.isSafeInteger(v.revision) ? (v.revision as number) : 0,
+    updatedAt: typeof v.updatedAt === "string" ? v.updatedAt : "",
+    seeded: v.seeded === true,
+    themePool: poolItems(v.themePool),
+  };
+}
+
+export function settingsInput(value: unknown): Pick<SankoSettings, "seeded" | "themePool"> {
+  const v = isObject(value) ? value : {};
+  return { seeded: v.seeded === true, themePool: poolItems(v.themePool) };
+}
