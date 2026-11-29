@@ -3,86 +3,161 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "../PracticeRouteLink";
 import LocalWindow from "./LocalWindow";
+import MarkdownBlock from "./MarkdownBlock";
+import TextbookImages, { useTextbookImages } from "./TextbookImages";
 import { copyText, muscleFetch, practiceCardHref, type MuscleSnapshot } from "./muscleApi";
 import { LEGACY_TOPIC_CARDS, MMT_GRADING, muscleByKey, tfhEntry } from "@/lib/dojo/muscleCards/catalog";
 import {
-  SECTIONS, TENDENCY_LABELS, TEST_TABS, TFH_NOT_LISTED, builtLabel, sectionApplies, sectionBuilt, sectionView,
+  LEGACY_FIELDS, SECTIONS, TENDENCY_LABELS, TEST_TABS, TFH_NOT_LISTED, builtLabel, sectionApplies, sectionBuilt, sectionView,
   type AnswerRecord, type PatternMembership, type SectionKey, type Tendency,
 } from "@/lib/dojo/muscleCards/model";
-import { buildDiscussionPackage, parseAnswerReturn, type ParsedAnswer } from "@/lib/dojo/muscleCards/discussion";
-import { MUSCLE_KIND, PATTERN_KIND } from "@/lib/dojo/muscleCards/network";
+import { buildDiscussionPackage, parseAnswerReturn, type PackExtras, type ParsedAnswer } from "@/lib/dojo/muscleCards/discussion";
+import { MUSCLE_KIND, PATTERN_KIND, musclePatterns, tendencyLabel } from "@/lib/dojo/muscleCards/network";
+import type { CardContentRecord, ContentLayer } from "@/lib/dojo/muscleCards/content";
+import type { CardContentView } from "@/lib/dojo/muscleCards/service";
 import type { LearningEntity } from "@/lib/dojo/learningFoundation/model";
 import type { LearningRecord } from "@/lib/dojo/learningRecords/model";
 import { taipeiTodayISO } from "@/lib/dojo/formal";
 
 type Refresh = () => Promise<void>;
 
-function SectionForm({ muscle, section, snapshot, refresh }: { muscle: string; section: SectionKey; snapshot: MuscleSnapshot; refresh: Refresh }) {
-  const params = useSearchParams();
+/** 保存本人填的欄位（一層或一個分頁），其他層與分頁不動。 */
+async function saveSection(muscle: string, section: SectionKey, revision: number, fields: Record<string, string>, patterns?: PatternMembership[]) {
+  await muscleFetch("/api/dojo/muscles", {
+    method: "PATCH",
+    body: { key: muscle, section, revision, content: { fields, ...(section === "posture" ? { patterns: patterns ?? [] } : {}) } },
+  });
+}
+
+/** 本人填寫的欄位：有內容才顯示文字；留空不顯示空框，只有「填寫」按鈕。 */
+function UserFields({ muscle, section, snapshot, refresh }: { muscle: string; section: SectionKey; snapshot: MuscleSnapshot; refresh: Refresh }) {
   const card = snapshot.cards.find((c) => c.key === muscle) ?? null;
   const view = sectionView(card, muscle, section);
-  const [fields, setFields] = useState(view.fields);
-  const [patterns, setPatterns] = useState<PatternMembership[]>(view.patterns ?? []);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  // 保存後（或別處更新後）版本變了，就以保存下來的內容為準。
-  const [seenRevision, setSeenRevision] = useState(view.revision);
-  if (seenRevision !== view.revision) {
-    setSeenRevision(view.revision);
-    setFields(view.fields);
-    setPatterns(view.patterns ?? []);
-  }
-  const dirty = JSON.stringify(fields) !== JSON.stringify(view.fields) || (section === "posture" && JSON.stringify(patterns) !== JSON.stringify(view.patterns ?? []));
-  async function save() {
+  async function save(key: string) {
     setBusy(true);
     setNotice("");
     try {
-      await muscleFetch("/api/dojo/muscles", {
-        method: "PATCH",
-        body: { key: muscle, section, revision: view.revision, content: { fields, ...(section === "posture" ? { patterns } : {}) } },
-      });
+      const fields = Object.fromEntries(SECTIONS[section].fields.map((f) => [f.key, f.key === key ? draft : view.fields[f.key] ?? ""]));
+      await saveSection(muscle, section, view.revision, fields, view.patterns);
       await refresh();
-      setNotice(`${SECTIONS[section].label}已保存。`);
+      setEditing(null);
+      setNotice("已保存。");
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "尚未保存。");
     } finally {
       setBusy(false);
     }
   }
-  function togglePattern(id: string, on: boolean) {
-    setPatterns((list) => on ? [...list, { patternId: id, tendency: "" }] : list.filter((p) => p.patternId !== id));
-  }
-  function setTendency(id: string, tendency: Tendency) {
-    setPatterns((list) => list.map((p) => p.patternId === id ? { ...p, tendency } : p));
-  }
+  const legacy = (LEGACY_FIELDS[section] ?? []).filter((f) => view.fields[f.key]?.trim());
+  if (!SECTIONS[section].fields.length && !legacy.length) return null;
   const id = (f: string) => `muscle-${muscle}-${section}-${f}`;
-  return <form className="muscle-section-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-    {section === "posture" && <fieldset className="muscle-pattern-picker">
-      <legend>相關的姿勢型態</legend>
-      {snapshot.patterns.map((p) => {
-        const member = patterns.find((m) => m.patternId === p.id);
-        return <div className="muscle-pattern-row" key={p.id}>
-          <label><input type="checkbox" checked={Boolean(member)} onChange={(e) => togglePattern(p.id, e.target.checked)} />{p.name}</label>
-          {member && <select aria-label={`在${p.name}中偏緊還是偏弱`} value={member.tendency} onChange={(e) => setTendency(p.id, e.target.value as Tendency)}>
-            <option value="">尚未填</option><option value="tight">{TENDENCY_LABELS.tight}</option><option value="weak">{TENDENCY_LABELS.weak}</option>
-          </select>}
-          <Link className="muscle-text-link" href={practiceCardHref({ kind: PATTERN_KIND, id: p.id }, params)}>看型態卡</Link>
-        </div>;
-      })}
-    </fieldset>}
-    {section === "mmt" && <p className="muscle-fixed-field"><span>採用的分級</span>{MMT_GRADING}</p>}
-    {SECTIONS[section].fields.map((f) => <div className="muscle-field" key={f.key}>
-      <label htmlFor={id(f.key)}>{f.label}</label>
-      <textarea id={id(f.key)} value={fields[f.key] ?? ""} maxLength={4000} rows={f.key === "englishScript" ? 4 : 2}
-        lang={f.key === "englishScript" ? "en" : undefined}
-        onChange={(e) => setFields((v) => ({ ...v, [f.key]: e.target.value }))} />
-    </div>)}
-    <div className="muscle-form-actions">
-      <button type="submit" className="primary" disabled={busy || !dirty}>{busy ? "保存中…" : `保存${SECTIONS[section].label}`}</button>
-      {dirty && !busy && <small className="muscle-muted">有尚未保存的修改</small>}
-    </div>
+  return <div className="muscle-user-fields">
+    {SECTIONS[section].fields.map((f) => {
+      const value = view.fields[f.key] ?? "";
+      if (editing === f.key)
+        return <form key={f.key} className="muscle-field" onSubmit={(e) => { e.preventDefault(); void save(f.key); }}>
+          <label htmlFor={id(f.key)}>{f.label}</label>
+          <textarea id={id(f.key)} value={draft} maxLength={4000} rows={3} lang={f.key === "englishScript" ? "en" : undefined} onChange={(e) => setDraft(e.target.value)} autoFocus />
+          <div className="muscle-form-actions">
+            <button type="submit" className="primary" disabled={busy || draft === value}>{busy ? "保存中…" : `保存${f.label}`}</button>
+            <button type="button" disabled={busy} onClick={() => setEditing(null)}>取消</button>
+          </div>
+        </form>;
+      return <div key={f.key} className="muscle-user-field">
+        {value.trim()
+          ? <><p className="muscle-user-label">{f.label}</p><p className="muscle-user-value" lang={f.key === "englishScript" ? "en" : undefined}>{value}</p>
+            <button type="button" className="muscle-text-button" onClick={() => { setDraft(value); setEditing(f.key); setNotice(""); }}>編輯{f.label}</button></>
+          : <button type="button" className="muscle-fill-button" onClick={() => { setDraft(value); setEditing(f.key); setNotice(""); }}>填寫{f.label}</button>}
+      </div>;
+    })}
+    {legacy.length > 0 && <dl className="muscle-legacy-fields"><dt className="muscle-muted">先前填寫的欄位</dt>
+      {legacy.map((f) => <dd key={f.key}><b>{f.label}</b>：{view.fields[f.key]}</dd>)}</dl>}
     {notice && <p role="status">{notice}</p>}
-  </form>;
+  </div>;
+}
+
+/** 姿勢評估分頁：教材列出的型態自動顯示；本人可以再加入其他型態、各記偏緊或偏弱。 */
+function PostureMembership({ muscle, snapshot, refresh }: { muscle: string; snapshot: MuscleSnapshot; refresh: Refresh }) {
+  const params = useSearchParams();
+  const card = snapshot.cards.find((c) => c.key === muscle) ?? null;
+  const view = sectionView(card, muscle, "posture");
+  const all = musclePatterns(snapshot.cards, snapshot.index, snapshot.patterns, muscle);
+  const imported = (id: string) => Boolean(snapshot.index?.patterns[id]?.tight.includes(muscle) || snapshot.index?.patterns[id]?.weak.includes(muscle));
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<PatternMembership[]>(view.patterns ?? []);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  async function save() {
+    setBusy(true);
+    try {
+      await saveSection(muscle, "posture", view.revision, view.fields, draft);
+      await refresh();
+      setEditing(false);
+      setNotice("姿勢評估已保存。");
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "尚未保存。");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <div className="muscle-membership">
+    <p className="muscle-user-label">相關的姿勢型態</p>
+    {all.length
+      ? <ul>{all.map(({ pattern, tendency }) => <li key={pattern.id}>
+        <Link href={practiceCardHref({ kind: PATTERN_KIND, id: pattern.id }, params)}>{pattern.name}</Link>
+        {tendency && <span>：在其中{tendencyLabel(snapshot.index, pattern.id, tendency)}</span>}
+      </li>)}</ul>
+      : <p className="muscle-muted">沒有列入任何姿勢型態。</p>}
+    {!editing
+      ? <button type="button" className="muscle-text-button" onClick={() => { setDraft(view.patterns ?? []); setEditing(true); }}>調整我選的型態</button>
+      : <fieldset className="muscle-pattern-picker">
+        <legend>我選的型態（教材已列的不用再選）</legend>
+        {snapshot.patterns.filter((p) => !imported(p.id)).map((p) => {
+          const member = draft.find((m) => m.patternId === p.id);
+          return <div className="muscle-pattern-row" key={p.id}>
+            <label><input type="checkbox" checked={Boolean(member)} onChange={(e) => setDraft((list) => e.target.checked ? [...list, { patternId: p.id, tendency: "" }] : list.filter((m) => m.patternId !== p.id))} />{p.name}</label>
+            {member && <select aria-label={`在${p.name}中偏緊還是偏弱`} value={member.tendency} onChange={(e) => setDraft((list) => list.map((m) => m.patternId === p.id ? { ...m, tendency: e.target.value as Tendency } : m))}>
+              <option value="">尚未填</option><option value="tight">{TENDENCY_LABELS.tight}</option><option value="weak">{TENDENCY_LABELS.weak}</option>
+            </select>}
+          </div>;
+        })}
+        <div className="muscle-form-actions">
+          <button type="button" className="primary" disabled={busy} onClick={() => void save()}>{busy ? "保存中…" : "保存姿勢評估"}</button>
+          <button type="button" disabled={busy} onClick={() => setEditing(false)}>取消</button>
+        </div>
+      </fieldset>}
+    {notice && <p role="status">{notice}</p>}
+  </div>;
+}
+
+/** 一層的教材內容：整塊原文；群組卡每條肌肉一個可展開的區塊。 */
+function TextbookLayer({ content, layer }: { content: CardContentRecord | null; layer: ContentLayer }) {
+  const blocks = content?.layers[layer] ?? [];
+  if (!blocks.length) return null;
+  return <div className="muscle-textbook">
+    {blocks.map((b, i) => b.label
+      ? <details key={i} className="muscle-member-block"><summary>{b.label}{b.subtitle && <small>{b.subtitle}</small>}</summary><MarkdownBlock markdown={b.markdown} /></details>
+      : <div key={i}>{b.subtitle && <p className="muscle-subtitle">{b.subtitle}</p>}<MarkdownBlock markdown={b.markdown} /></div>)}
+  </div>;
+}
+
+function Annotations({ content, section }: { content: CardContentRecord | null; section: SectionKey }) {
+  const list = (content?.annotations ?? []).filter((a) => a.section === section);
+  if (!list.length) return null;
+  return <ul className="muscle-annotations">{list.map((a, i) => <li key={i}>標注：{a.text}</li>)}</ul>;
+}
+
+/** 共用筆記存一份、多處顯示：依索引放在對應的層。 */
+function SharedNotes({ notes, layer, snapshot }: { notes: CardContentView["notes"]; layer: ContentLayer; snapshot: MuscleSnapshot }) {
+  const placed = notes.filter((n) => snapshot.index?.notes.find((p) => p.id === n.id)?.layer === layer);
+  if (!placed.length) return null;
+  return <div className="muscle-notes">{placed.map((n) => <details key={n.id} className="muscle-note-block">
+    <summary>共用筆記：{n.title}</summary><MarkdownBlock markdown={n.markdown} />
+  </details>)}</div>;
 }
 
 function AnswerList({ muscle, section, answers, onChanged }: { muscle: string; section: SectionKey; answers: AnswerRecord[]; onChanged: Refresh }) {
@@ -114,9 +189,9 @@ function AnswerList({ muscle, section, answers, onChanged }: { muscle: string; s
   </details>;
 }
 
-function DiscussionPanel({ muscle, snapshot, onSaved }: { muscle: string; snapshot: MuscleSnapshot; onSaved: Refresh }) {
+function DiscussionPanel({ muscle, snapshot, onSaved, extras }: { muscle: string; snapshot: MuscleSnapshot; onSaved: Refresh; extras: PackExtras }) {
   const card = snapshot.cards.find((c) => c.key === muscle) ?? null;
-  const pack = buildDiscussionPackage(muscle, card, snapshot.patterns);
+  const pack = buildDiscussionPackage(muscle, card, snapshot.patterns, extras);
   const [pasted, setPasted] = useState("");
   const [date, setDate] = useState(taipeiTodayISO());
   const [parsed, setParsed] = useState<{ entries: ParsedAnswer[]; problems: string[] } | null>(null);
@@ -211,9 +286,14 @@ export default function MuscleCard({ muscle, snapshot, refresh, massageItemId, t
   const entry = muscleByKey(muscle)!;
   const tfh = tfhEntry(muscle);
   const card = snapshot.cards.find((c) => c.key === muscle) ?? null;
+  const indexed = snapshot.index?.cards[muscle];
+  const imageCount = (snapshot.index?.images ?? []).filter((i) => i.attachTo.some((a) => a.kind === MUSCLE_KIND && a.id === muscle)).length;
   const [tab, setTab] = useState<SectionKey>("mmt");
   const [answers, setAnswers] = useState<AnswerRecord[]>([]);
   const [answerError, setAnswerError] = useState("");
+  const [view, setView] = useState<CardContentView | null>(null);
+  const [contentError, setContentError] = useState("");
+  const { images, error: imageError } = useTextbookImages({ kind: MUSCLE_KIND, id: muscle }, imageCount);
   const loadAnswers = useCallback(async () => {
     try {
       const r = await muscleFetch<{ answers: AnswerRecord[] }>(`/api/dojo/muscles/answers?card=${encodeURIComponent(muscle)}`);
@@ -228,16 +308,38 @@ export default function MuscleCard({ muscle, snapshot, refresh, massageItemId, t
     muscleFetch<{ answers: AnswerRecord[] }>(`/api/dojo/muscles/answers?card=${encodeURIComponent(muscle)}`)
       .then((r) => { if (live) setAnswers(r.answers); })
       .catch((e) => { if (live) setAnswerError(e.message); });
+    muscleFetch<CardContentView>(`/api/dojo/muscles/content?card=${encodeURIComponent(muscle)}`)
+      .then((r) => { if (live) setView(r); })
+      .catch((e) => { if (live) setContentError(e.message); });
     return () => { live = false; };
   }, [muscle]);
-  const status = (s: SectionKey) => builtLabel(sectionBuilt(card, muscle, s));
+  const content = view?.content ?? null;
+  const presence = {
+    layers: indexed?.layers ?? [],
+    patterns: Object.entries(snapshot.index?.patterns ?? {}).filter(([, p]) => p.tight.includes(muscle) || p.weak.includes(muscle)).map(([id]) => id),
+  };
+  const status = (s: SectionKey) => builtLabel(sectionBuilt(card, muscle, s, presence));
+  const membership = musclePatterns(snapshot.cards, snapshot.index, snapshot.patterns, muscle)
+    .map((m) => ({ ...m, label: tendencyLabel(snapshot.index, m.pattern.id, m.tendency) }));
+  const loading = !view && !contentError;
   const layer = (s: SectionKey) => <>
-    <SectionForm key={`${muscle}-${s}`} muscle={muscle} section={s} snapshot={snapshot} refresh={refresh} />
+    {s !== "tfh" && <>
+      {loading && indexed?.layers.includes(s as ContentLayer) && <p className="muscle-muted">讀取教材內容中…</p>}
+      <TextbookLayer content={content} layer={s as ContentLayer} />
+      {s === "know" && <TextbookImages images={images} layers={["認識／位置", "認識／怎麼摸到", "認識／補充圖"]} error={imageError} loading={imageCount > 0} />}
+      {s === "mmt" && <TextbookImages images={images} layers={["測試／徒手肌力測試"]} />}
+      <SharedNotes notes={view?.notes ?? []} layer={s as ContentLayer} snapshot={snapshot} />
+    </>}
+    {s === "mmt" && <p className="muscle-fixed-field"><span>採用的分級</span>{MMT_GRADING}</p>}
+    {s === "posture" && <PostureMembership muscle={muscle} snapshot={snapshot} refresh={refresh} />}
+    <Annotations content={content} section={s} />
+    <UserFields key={`${muscle}-${s}`} muscle={muscle} section={s} snapshot={snapshot} refresh={refresh} />
     <AnswerList muscle={muscle} section={s} answers={answers} onChanged={loadAnswers} />
   </>;
   return <article className="card muscle-card" aria-labelledby={`muscle-title-${muscle}`}>
     <header className="muscle-card-header">
       <h2 id={`muscle-title-${muscle}`}>{entry.name}</h2>
+      {content?.nameEn && <p className="muscle-name-en" lang="en">{content.nameEn}</p>}
       {tfh && <p className="muscle-muted">觸康健：{tfh.label ?? entry.name}・{tfh.meridian}</p>}
       <ul className="muscle-status" aria-label="各層狀態">
         <li>認識 <b>{status("know")}</b></li>
@@ -247,7 +349,11 @@ export default function MuscleCard({ muscle, snapshot, refresh, massageItemId, t
         <li>運用 <b>{status("use")}</b></li>
       </ul>
     </header>
+    {contentError && <p role="alert">教材內容暫時讀不到：{contentError}</p>}
     {answerError && <p role="alert">答題紀錄暫時讀不到：{answerError}</p>}
+    {content?.intro && <MarkdownBlock className="muscle-intro" markdown={content.intro} />}
+    {content?.overview && <details className="muscle-overview" open><summary>整組</summary><MarkdownBlock markdown={content.overview} /></details>}
+    {content?.source && <p className="muscle-source">出處：{content.source}</p>}
     <section className="muscle-layer" aria-labelledby={`muscle-know-${muscle}`}>
       <h3 id={`muscle-know-${muscle}`}>認識</h3>
       {layer("know")}
@@ -269,7 +375,7 @@ export default function MuscleCard({ muscle, snapshot, refresh, massageItemId, t
       {layer("use")}
     </section>
     <LocalWindow self={{ kind: MUSCLE_KIND, id: muscle }} snapshot={snapshot} onChanged={refresh} allowAdd />
-    <DiscussionPanel muscle={muscle} snapshot={snapshot} onSaved={loadAnswers} />
+    <DiscussionPanel muscle={muscle} snapshot={snapshot} onSaved={loadAnswers} extras={{ content, membership }} />
     <LegacyRecords muscle={muscle} massageItemId={massageItemId} topics={topics} />
   </article>;
 }

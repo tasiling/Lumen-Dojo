@@ -11,33 +11,14 @@ export const RAW_MAX = 40000;
 export const SECTION_KEYS = ["know", "mmt", "posture", "tfh", "use"] as const;
 export type SectionKey = typeof SECTION_KEYS[number];
 export type FieldDef = { key: string; label: string };
+/**
+ * 每一層由本人填寫的欄位。教材內容另外存（見 content.ts），整塊顯示在同一層裡。
+ * 依 2026-11-28 裁決：「常見代償」改成「我的測試筆記」；英文解說句與觸康健欄位由本人寫。
+ */
 export const SECTIONS: Record<SectionKey, { label: string; fields: FieldDef[] }> = {
-  know: {
-    label: "認識",
-    fields: [
-      { key: "origin", label: "起點" },
-      { key: "insertion", label: "止點" },
-      { key: "actions", label: "主要動作" },
-      { key: "palpation", label: "怎麼摸到" },
-      { key: "source", label: "出處（教材與頁碼）" },
-    ],
-  },
-  mmt: {
-    label: "徒手肌力測試",
-    fields: [
-      { key: "position", label: "測試姿勢" },
-      { key: "direction", label: "施力方向" },
-      { key: "alsoTested", label: "一起測到的肌肉" },
-      { key: "compensation", label: "常見代償" },
-    ],
-  },
-  posture: {
-    label: "姿勢評估",
-    fields: [
-      { key: "observation", label: "站姿與坐姿的觀察重點" },
-      { key: "confirmTest", label: "用哪個測試確認" },
-    ],
-  },
+  know: { label: "認識", fields: [] },
+  mmt: { label: "徒手肌力測試", fields: [{ key: "testNotes", label: "我的測試筆記" }] },
+  posture: { label: "姿勢評估", fields: [] },
   tfh: {
     label: "觸康健檢測",
     fields: [
@@ -48,15 +29,22 @@ export const SECTIONS: Record<SectionKey, { label: string; fields: FieldDef[] }>
       { key: "neurovascular", label: "神經血管點" },
     ],
   },
-  use: {
-    label: "運用",
-    fields: [
-      { key: "roles", label: "日常與運動中的角色" },
-      { key: "complaints", label: "客人常見主訴" },
-      { key: "englishScript", label: "對客人的英文解說句" },
-    ],
-  },
+  use: { label: "運用", fields: [{ key: "englishScript", label: "對客人的英文解說句" }] },
 };
+/** 規格 v1 時期的欄位：已經填過的內容保留並唯讀顯示，不再提供新增。 */
+export const LEGACY_FIELDS: Partial<Record<SectionKey, FieldDef[]>> = {
+  know: [
+    { key: "origin", label: "起點" }, { key: "insertion", label: "止點" }, { key: "actions", label: "主要動作" },
+    { key: "palpation", label: "怎麼摸到" }, { key: "source", label: "出處（教材與頁碼）" },
+  ],
+  mmt: [
+    { key: "position", label: "測試姿勢" }, { key: "direction", label: "施力方向" },
+    { key: "alsoTested", label: "一起測到的肌肉" }, { key: "compensation", label: "常見代償" },
+  ],
+  posture: [{ key: "observation", label: "站姿與坐姿的觀察重點" }, { key: "confirmTest", label: "用哪個測試確認" }],
+  use: [{ key: "roles", label: "日常與運動中的角色" }, { key: "complaints", label: "客人常見主訴" }],
+};
+export const allowedFields = (section: SectionKey) => [...SECTIONS[section].fields, ...(LEGACY_FIELDS[section] ?? [])];
 export const TEST_TABS: SectionKey[] = ["mmt", "posture", "tfh"];
 export const TFH_NOT_LISTED = "這條肌肉不在觸康健十四肌之內，沒有觸康健檢測的欄位。";
 
@@ -130,19 +118,24 @@ export function sectionView(card: MuscleCardRecord | null, key: string, section:
   const stored = card?.sections[section];
   const fields = Object.fromEntries(SECTIONS[section].fields.map((f) => [f.key, stored?.fields[f.key] ?? ""]));
   if (section === "tfh" && !stored) fields.meridian = tfhEntry(key)?.meridian ?? "";
+  for (const f of LEGACY_FIELDS[section] ?? []) if (stored?.fields[f.key]?.trim()) fields[f.key] = stored.fields[f.key];
   return { fields, ...(section === "posture" ? { patterns: stored?.patterns ?? [] } : {}), revision: stored?.revision ?? 0 };
 }
 
+/** 匯入的教材內容與型態歸屬：判斷「已建」時一併算進去。 */
+export type ImportedPresence = { layers: string[]; patterns: string[] };
 /**
- * 該層任一欄有內容就算已建。預填的經絡不是本人填的內容：保持原值時不算，改過才算。
- * 姿勢評估分頁裡，選了所屬型態也算有內容。
+ * 該層任一欄有內容就算已建（教材內容或本人填寫的欄位）。測試層三個分頁各自判斷。
+ * 預填的經絡不是本人填的內容：保持原值時不算，改過才算。姿勢評估分頁裡，有所屬型態也算有內容。
  */
-export function sectionBuilt(card: MuscleCardRecord | null, key: string, section: SectionKey): boolean {
+export function sectionBuilt(card: MuscleCardRecord | null, key: string, section: SectionKey, imported?: ImportedPresence): boolean {
   const view = sectionView(card, key, section);
   const preset = tfhEntry(key)?.meridian ?? "";
   return (
     Object.entries(view.fields).some(([f, v]) => v.trim() && !(section === "tfh" && f === "meridian" && v.trim() === preset)) ||
-    Boolean(view.patterns?.length)
+    Boolean(view.patterns?.length) ||
+    Boolean(imported?.layers.includes(section)) ||
+    (section === "posture" && Boolean(imported?.patterns.length))
   );
 }
 export const builtLabel = (built: boolean) => (built ? "已建" : "未建");
@@ -166,8 +159,10 @@ export function sectionInput(
   const raw = input as { fields?: unknown; patterns?: unknown };
   if (!raw.fields || typeof raw.fields !== "object" || Array.isArray(raw.fields)) throw new LearningError("卡片內容格式不正確");
   const given = raw.fields as Record<string, unknown>;
-  if (Object.keys(given).some((f) => !SECTIONS[section].fields.some((d) => d.key === f))) throw new LearningError("有不屬於這一層的欄位");
+  if (Object.keys(given).some((f) => !allowedFields(section).some((d) => d.key === f))) throw new LearningError("有不屬於這一層的欄位");
   const fields = Object.fromEntries(SECTIONS[section].fields.map((f) => [f.key, text(given[f.key])]));
+  // 舊欄位不再提供編輯：原本存的值原樣保留。
+  for (const f of LEGACY_FIELDS[section] ?? []) if (previous?.fields[f.key]) fields[f.key] = previous.fields[f.key];
   if (section !== "posture") {
     if (raw.patterns !== undefined) throw new LearningError("只有姿勢評估可以選姿勢型態");
     return { fields };

@@ -2,26 +2,43 @@
 // 討論包只放卡片上有內容的欄位，留空的欄位不出現，也不出題。
 import { MMT_GRADING, muscleByKey } from "./catalog";
 import {
-  SECTIONS, SECTION_KEYS, TENDENCY_LABELS, sectionApplies, sectionView,
-  type MuscleCardRecord, type PatternCard, type SectionKey,
+  LEGACY_FIELDS, SECTIONS, SECTION_KEYS, TENDENCY_LABELS, sectionApplies, sectionView,
+  type MuscleCardRecord, type PatternCard, type SectionKey, type Tendency,
 } from "./model";
+import type { CardContentRecord, ContentLayer } from "./content";
+
+/** 討論包用到的教材內容與型態歸屬（匯入的與本人選的合在一起）。 */
+export type PackExtras = { content?: CardContentRecord | null; membership?: { pattern: PatternCard; tendency: Tendency; label?: string }[] };
 
 export const ANSWER_FORMAT = "肌肉卡答題/v1";
 const BLOCK_START = `===${ANSWER_FORMAT}===`;
 const BLOCK_END = "===題目結束===";
 
-/** 卡片上有內容的部分，依層整理。觸康健分頁只在十四肌內才有。 */
-export function cardContentLines(key: string, card: MuscleCardRecord | null, patterns: PatternCard[]): { section: SectionKey; lines: string[] }[] {
+/** 卡片上有內容的部分，依層整理：教材內容整塊放進來，再加上本人填寫的欄位。觸康健分頁只在十四肌內才有。 */
+export function cardContentLines(key: string, card: MuscleCardRecord | null, patterns: PatternCard[], extras: PackExtras = {}): { section: SectionKey; lines: string[] }[] {
+  const content = extras.content ?? null;
   return SECTION_KEYS.filter((s) => sectionApplies(key, s)).flatMap((section) => {
     const view = sectionView(card, key, section);
-    const lines = SECTIONS[section].fields
-      .filter((f) => view.fields[f.key]?.trim())
-      .map((f) => `${f.label}：${view.fields[f.key].trim()}`);
+    const lines: string[] = [];
+    if (section === "know" && content?.intro) lines.push(content.intro);
+    if (section === "know" && content?.overview) lines.push("（整組）", content.overview);
+    for (const block of content?.layers[section as ContentLayer] ?? []) {
+      const head = [block.label, block.subtitle].filter(Boolean).join(" ");
+      if (head) lines.push(`（${head}）`);
+      lines.push(block.markdown);
+    }
+    for (const a of content?.annotations ?? []) if (a.section === section) lines.push(`標注：${a.text}`);
+    const membership: NonNullable<PackExtras["membership"]> = extras.membership ?? (view.patterns ?? []).flatMap((m) => {
+      const pattern = patterns.find((p) => p.id === m.patternId);
+      return pattern ? [{ pattern, tendency: m.tendency }] : [];
+    });
     if (section === "posture")
-      for (const m of view.patterns ?? []) {
-        const name = patterns.find((p) => p.id === m.patternId)?.name;
-        if (name) lines.unshift(`相關的姿勢型態：${name}${m.tendency ? `（在其中${TENDENCY_LABELS[m.tendency]}）` : ""}`);
+      for (const m of membership) {
+        const t = m.label ?? (m.tendency ? TENDENCY_LABELS[m.tendency] : "");
+        lines.push(`相關的姿勢型態：${m.pattern.name}${t ? `（在其中${t}）` : ""}`);
       }
+    for (const f of [...SECTIONS[section].fields, ...(LEGACY_FIELDS[section] ?? [])])
+      if (view.fields[f.key]?.trim()) lines.push(`${f.label}：${view.fields[f.key].trim()}`);
     // 分級是全站設定；只有這個分頁本身有內容時才放進來，避免對空分頁出題。
     if (section === "mmt" && lines.length) lines.push(`採用的分級：${MMT_GRADING}`);
     return lines.length ? [{ section, lines }] : [];
@@ -29,9 +46,9 @@ export function cardContentLines(key: string, card: MuscleCardRecord | null, pat
 }
 
 /** 卡片完全沒有內容時回傳 null：沒有可以出題的欄位。 */
-export function buildDiscussionPackage(key: string, card: MuscleCardRecord | null, patterns: PatternCard[]): string | null {
+export function buildDiscussionPackage(key: string, card: MuscleCardRecord | null, patterns: PatternCard[], extras: PackExtras = {}): string | null {
   const muscle = muscleByKey(key);
-  const content = cardContentLines(key, card, patterns);
+  const content = cardContentLines(key, card, patterns, extras);
   if (!muscle || !content.length) return null;
   const layers = content.map((c) => SECTIONS[c.section].label).join("、");
   return [

@@ -298,8 +298,8 @@ async function main() {
   );
   const installed = await service.installCurriculum();
   const approved = installed.entities.filter(item => item.curriculumKey);
-  assert.equal(approved.filter(item => item.kind === "topic").length, 32);
-  assert.equal(approved.filter(item => item.kind === "stage").length, 14);
+  assert.equal(approved.filter(item => item.kind === "topic").length, 35);
+  assert.equal(approved.filter(item => item.kind === "stage").length, 15);
   const cards = installed.entities.find(item => item.seedKey === "cards");
   assert.equal(cards?.name, "塔羅及雷諾曼");
   assert.deepEqual(approved.filter(item => item.itemId === cards?.id && item.kind === "stage").map(item => item.name), ["塔羅", "雷諾曼"]);
@@ -309,7 +309,7 @@ async function main() {
   const again = await service.installCurriculum();
   assert.equal(again.created.length, 0);
   assert.deepEqual(again.entities.find(item => item.id === original.id), renamed);
-  console.log("PASS approved paths add 32 topics once and preserve existing progress and renamed units");
+  console.log("PASS approved paths add 35 topics once and preserve existing progress and renamed units");
   const uncertainRoot = await mkdtemp(join(tmpdir(), "r2-uncertain-"));
   await assert.rejects(
     withLearningWriteLock(
