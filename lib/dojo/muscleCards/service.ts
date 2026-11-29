@@ -59,12 +59,16 @@ function validSection(value: unknown, section: SectionKey): value is StoredSecti
 
 export function muscleService(repo: MuscleRepository) {
   async function cardRows() {
-    const rows = await repo.list(CARD_PREFIX);
+    // 目錄已經移除的卡（例如改成節點的足底筋膜）：紀錄保留不刪，只是不顯示。
+    const rows = (await repo.list(CARD_PREFIX)).filter((row) => {
+      const v = row.value as MuscleCardRecord | null;
+      return !(v && v.recordType === "muscle-card" && v.owner === repo.owner && typeof v.key === "string" && !muscleByKey(v.key) && row.title === cardTitle(v.key));
+    });
     const seen = new Set<string>();
     return rows.map((row) => {
       const v = row.value as MuscleCardRecord | null;
       if (
-        !v || v.schema !== 1 || v.recordType !== "muscle-card" || v.owner !== repo.owner || !muscleByKey(v.key) ||
+        !v || v.schema !== 1 || v.recordType !== "muscle-card" || v.owner !== repo.owner ||
         row.title !== cardTitle(v.key) || seen.has(v.key) || !v.sections || typeof v.sections !== "object" ||
         Object.entries(v.sections).some(([k, s]) => !isSectionKey(k) || !validSection(s, k))
       )

@@ -1,8 +1,0 @@
-{
-  "content/muscle-cards-thigh-batch7-verified.md:500": {
-    "pairs": [["hamstrings", "gastrocnemius"], ["hamstrings", "adductors"], ["hamstrings", "sartorius"]]
-  },
-  "content/muscle-cards-neck-batch1-verified.md:244": {
-    "pairs": [["sternocleidomastoid", "scalenes"], ["sternocleidomastoid", "deep-neck-flexors"], ["scalenes", "deep-neck-flexors"]]
-  }
-}

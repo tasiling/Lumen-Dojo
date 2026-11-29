@@ -36,6 +36,8 @@
     "test:muscle-cards": "node scripts/test-muscle-cards.mjs",
     "test:sanko": "node scripts/test-sanko-store.mjs",
     "test:muscle-cards-ui": "node scripts/test-muscle-cards-ui.mjs",
+    "test:muscle-import": "node scripts/test-muscle-import.mjs",
+    "test:muscle-import-ui": "node scripts/test-muscle-import-ui.mjs",
     "test:practice-workspaces": "node scripts/test-practice-workspaces.mjs",
     "test:learning-records": "node scripts/test-learning-records.mjs",
     "test:practice-events": "node scripts/test-practice-events.mjs",

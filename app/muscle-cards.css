@@ -105,3 +105,19 @@
 .dojo .muscle-network-links>summary{cursor:pointer;list-style:none;min-height:44px;display:flex;align-items:center}
 .dojo .muscle-network-links>summary h3{margin:0;font-size:16px}
 @media(max-width:430px){.dojo .muscle-image-grid{grid-template-columns:minmax(0,1fr)}}
+/* 肌肉教材匯入頁 */
+.dojo .muscle-import{display:grid;gap:16px;min-width:0}
+.dojo .muscle-import-step{display:grid;gap:12px;min-width:0}
+.dojo .muscle-import-step h2{margin:0;font-size:18px;overflow-wrap:anywhere}
+.dojo .muscle-import-step h3{margin:8px 0 6px;font-size:16px}
+.dojo .muscle-import input[type=file]{max-width:100%;font-size:15px}
+.dojo .muscle-import-counts{display:flex;flex-wrap:wrap;gap:6px 14px;list-style:none;margin:0;padding:0;font-size:15px}
+.dojo .muscle-import-check ul,.dojo .muscle-import-summary ul,.dojo .muscle-import-progress ul{margin:6px 0;padding-left:20px;overflow-wrap:anywhere}
+.dojo .muscle-import-table{width:100%;border-collapse:collapse;font-size:14px;display:block;overflow-x:auto}
+.dojo .muscle-import-table :is(th,td){border-bottom:1px solid #e0eae8;padding:6px 8px;text-align:right;white-space:nowrap}
+.dojo .muscle-import-table th[scope=row],.dojo .muscle-import-table thead th:first-child{text-align:left}
+.dojo .muscle-import-report{max-height:480px;overflow:auto;padding:10px;background:#fbfdfc;border:1px solid #e0eae8;border-radius:10px;font-size:14px}
+.dojo .muscle-import-actions button{min-height:48px}
+.dojo .muscle-import-step>*,.dojo .muscle-import-summary>*,.dojo .muscle-import-check>*{min-width:0;max-width:100%}
+.dojo .muscle-import-table{max-width:100%}
+.dojo .muscle-import-report{overflow-wrap:anywhere}
