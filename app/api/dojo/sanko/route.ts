@@ -4,6 +4,8 @@ import { LearningError } from "@/lib/dojo/learningFoundation/model";
 import { SankoConflict } from "@/lib/dojo/sanko/service";
 import { readPhotoMode, sanko, sankoPhotos, writePhotoMode } from "@/lib/dojo/sanko/store";
 import { sankoSources } from "@/lib/dojo/sanko/sources";
+import { dueSummary, sankoDue } from "@/lib/dojo/sanko/progress";
+import { resolveToneGuide } from "@/lib/generate/sections";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,7 +19,8 @@ function failure(error: unknown) {
 
 /**
  * 日上三更（聊解室工作室）。
- * GET：全部批次與設定；?list=sources 找主軸的素材；?photos=批次 那一批的抽牌照片。
+ * GET：全部批次與設定；?list=sources 找主軸的素材；?list=voice 語氣指引；?list=today&date= 今天待完成的篇；
+ *      ?photos=批次 那一批的抽牌照片。
  * PUT：保存一批（kind=batch）或設定（kind=settings），帶畫面讀到的版本號。
  * POST：action=photo-mode 開關 LINE 收牌模式。
  */
@@ -26,6 +29,18 @@ export async function GET(req: NextRequest) {
     requireLearningOwner(req);
     const params = req.nextUrl.searchParams;
     if (params.get("list") === "sources") return json(await sankoSources());
+    if (params.get("list") === "voice") {
+      // 已核可的最新語氣指引，解析包會整份帶給 GPT。
+      const tone = await resolveToneGuide();
+      return json(tone.ok ? { title: tone.value.guide.標題, content: tone.value.content } : { title: "", content: "", missing: tone.missing });
+    }
+    if (params.get("list") === "today") {
+      // 首頁提醒：今天、明天與前七天還沒完成的篇。date 是使用者當地的今天。
+      const date = params.get("date") ?? "";
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new LearningError("日期格式不正確。");
+      const due = sankoDue((await sanko.snapshot()).batches, date);
+      return json({ ...dueSummary(due, date), due });
+    }
     const photos = params.get("photos");
     if (photos) return json({ photos: await sankoPhotos(photos) });
     const [snapshot, photoMode] = await Promise.all([sanko.snapshot(), readPhotoMode()]);

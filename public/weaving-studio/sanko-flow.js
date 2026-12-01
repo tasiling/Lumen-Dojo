@@ -218,7 +218,7 @@ function skReadTargets(b,only){
 }
 function skReadPrompt(b,only){
   const t=skReadTargets(b,only),tagsOf=e=>skSegTags(e.methodId);
-  return ['請依照全零的語氣指引寫解析。這批的主軸是：'+b.theme+'。解析一定要以「我得到的訊息」為基礎，牌卡是翻譯器不是判決書。核對牌位與選項對應，缺哪一項就點名哪一項；資料充足才整理。',
+  return [...skVoiceLines(),'請依照全零的語氣指引寫解析。這批的主軸是：'+b.theme+'。解析一定要以「我得到的訊息」為基礎，牌卡是翻譯器不是判決書。核對牌位與選項對應，缺哪一項就點名哪一項；資料充足才整理。',
     ...(only?['這次只重寫下面這一格，其他格不要重新產生。']:[]),
     ...t.map(x=>{const e=x.e,lab=skSegLabels(e);return ['','第'+x.n+'天｜'+skTierName(e.kind)+'（'+e.method+'）題目：'+e.prompt,
       ...x.keys.map(k=>{const o=e.options.find(y=>y.key===k),band=e.scale?.bands.find(y=>y.label===k),sl=e.slots[k];return '  '+skSlotName(e,k)+'：'+(o?(o.text||'選圖'):band?band.minInclusive+'–'+band.maxInclusive+' 分｜'+band.text:'')+'｜牌：'+(sl.card||'（未填）')+(sl.orient?'（'+sl.orient+'）':'')}),
@@ -250,7 +250,7 @@ function skRead(b){
   if(!b.drawConfirmed)return panel('還沒確認抽牌',tip('先在「抽牌」確認每一格的牌和你得到的訊息。')+btn('去抽牌','go',['sanko/'+b.id+'/draw'],'primary'));
   const pv=b.preview?.read;
   return panel('AI 解析',tip('在剛才辨牌的同一個 GPT 對話貼上這份指令。指令已帶入主軸、題目、每一格的牌和你寫下的訊息。可以整批，也可以只做一天；單一格可以在該篇裡重寫。')+
-      skScopePick(b,'read','這次要解析的範圍')+skPacket('解析指令','skReadPrompt',skReadPrompt(b),'複製解析指令')+field('把 GPT 的解析貼在這裡','skReadReply',(b.replies||{}).read||'',true)+
+      skVoiceNote()+skScopePick(b,'read','這次要解析的範圍')+skPacket('解析指令','skReadPrompt',skReadPrompt(b),'複製解析指令')+field('把 GPT 的解析貼在這裡','skReadReply',(b.replies||{}).read||'',true)+
       '<div class="actions">'+btn('預覽','sankoParse',['read'],'primary')+'</div>')+
     (pv?panel('預覽（還沒寫入）',skReadPreviewHtml(pv,'sankoApply','sankoCancel',['read'])):'')+
     '<div class="actions">'+btn('去審稿','go',['sanko/'+b.id+'/review'],'primary')+'</div>';
@@ -258,7 +258,7 @@ function skRead(b){
 /* 單篇裡只重寫一格 */
 function skAssistPanel(b,e){
   const a=skDraft.assist,only={id:e.id,k:a.k};
-  return panel('請 GPT 只重寫 '+skSlotName(e,a.k),skPacket('這一格的協作包','skAssistPrompt',skReadPrompt(b,only),'複製這一格的協作包')+
+  return panel('請 GPT 只重寫 '+skSlotName(e,a.k),skVoiceNote()+skPacket('這一格的協作包','skAssistPrompt',skReadPrompt(b,only),'複製這一格的協作包')+
     '<label class="field">把 GPT 的回覆貼在這裡<textarea id="skAssistReply">'+esc(a.reply)+'</textarea></label><div class="actions">'+btn('預覽','sankoAssistPreview',[],'primary')+btn('關閉','sankoAssistCancel',[],'link')+'</div>'+
     (a.preview?skReadPreviewHtml(a.preview,'sankoAssistAdopt','sankoAssistCancel'):''));
 }
@@ -273,10 +273,8 @@ function skPublish(b){
 }
 function skHandText(b,e){
   if(e.kind==='third'){const w=findW(e.workId);return w?w.body:''}
-  const lines=[e.prompt,''];
-  for(const k of skSlotKeys(e)){const o=e.options.find(y=>y.key===k),band=e.scale?.bands.find(y=>y.label===k),sl=e.slots[k];
-    lines.push((e.scale?k+'（'+band.minInclusive+'–'+band.maxInclusive+' 分）':k+'. '+(o.text||'選圖 '+k))+(sl.card?'｜'+sl.card+(sl.orient?'（'+sl.orient+'）':''):''),sl.segs.map(z=>z.mine.trim()).join('\n\n'),'')}
-  return lines.join('\n').trim();
+  const {main,analysis}=skHandParts(b,e);
+  return '【主文】\n'+main+'\n\n【解析包】\n'+analysis;
 }
 
 /* ---------- 動作 ---------- */

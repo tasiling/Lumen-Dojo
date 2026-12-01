@@ -6,7 +6,8 @@ import { CAPTURE_TITLE_PREFIX, WEAVING_SHUTTLE_TITLE_PREFIX, normalizeCaptureEnt
 import { listJsonRecords } from "../notionStore";
 import { normalizeWeavingShuttle } from "../weavingShuttle";
 import { listDaoQuestions } from "../daoQuestionStore";
-import { SANKO_GROUPS, sankoSourceId, sankoText, type SankoSource } from "./sourceModel";
+import { SANKO_GROUPS, sankoFeedbackSources, sankoSourceId, sankoText, type SankoSource } from "./sourceModel";
+import { sanko } from "./store";
 
 /** 找主軸用的素材：每次即時讀 Notion。某一類讀不到時，其他類照常列出，並告訴畫面哪一類沒讀到。 */
 export async function sankoSources(today = new Date()) {
@@ -19,7 +20,7 @@ export async function sankoSources(today = new Date()) {
   const blocked = (type: string, id: string) => hidden.has(type + ":" + id.toLowerCase());
   const month = today.toISOString().slice(0, 7), since = new Date(today.getTime() - 30 * 864e5).toISOString();
 
-  const [themes, shuttles, insights, questions, captures] = await Promise.all([
+  const [themes, shuttles, insights, questions, captures, feedback] = await Promise.all([
     safe("本月能量流", async () => (await listMonthlyThemes()).filter((t) => t.月份.replace(/[/.年]/g, "-").startsWith(month)).map((t): SankoSource => ({
       id: sankoSourceId("m", t.id), group: "本月能量流", date: month + "-01", title: t.主題名 || t.月份,
       text: sankoText([t.主題名, t.深度討論題目 && "深度討論題目：" + t.深度討論題目, t.每日互動方向 && "每日互動方向：" + t.每日互動方向]),
@@ -50,8 +51,9 @@ export async function sankoSources(today = new Date()) {
       if (!text) return [];
       return [{ id: sankoSourceId("f", c.id), group: "野採採集", date: (c.capturedAt || c.updatedAt).slice(0, 10), title: c.title || text.slice(0, 40), text }];
     })),
+    safe("發布回看", async () => sankoFeedbackSources((await sanko.snapshot()).batches)),
   ]);
-  const sources = [...themes, ...shuttles, ...insights, ...questions, ...captures]
+  const sources = [...themes, ...shuttles, ...insights, ...questions, ...captures, ...feedback]
     .filter((s) => s.text || s.title)
     .sort((a, b) => b.date.localeCompare(a.date));
   return { groups: SANKO_GROUPS, sources, errors };
