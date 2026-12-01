@@ -50,7 +50,55 @@ const muscles = muscleService({
   update: async (id, prefix, title, value) => { assert(muscleRows.get(id).title.startsWith(prefix)); muscleRows.set(id, { id, title, value: clone(value) }); muscleWrites++; },
   archive: async (id) => { muscleRows.delete(id); muscleWrites++; },
   exclusive: async (fn) => fn(),
+  imageUrl: async () => PIXEL,
 });
+// 假的匯入資料：結構和真正的匯入相同，文字全部是編的（測試不用教材內容）。
+const PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==";
+const seed = (title, value) => { const id = randomUUID(); muscleRows.set(id, { id, title, value: { schema: 1, owner: "isolated-ui", hash: "", ...value } }); };
+seed("行光肌肉教材索引-v1", {
+  recordType: "muscle-content-index",
+  cards: {
+    "upper-trapezius": { layers: ["know", "mmt", "posture", "use"], overview: false, annotations: [] },
+    quadriceps: { layers: ["know", "mmt", "posture", "use"], overview: true, annotations: [] },
+  },
+  patterns: {
+    "upper-crossed-syndrome": { tight: ["upper-trapezius", "suboccipitals", "pectoralis-major-clavicular", "pectoralis-major-sternal"], weak: ["deep-neck-flexors", "rhomboids", "middle-trapezius"], content: true },
+    "genu-recurvatum-gait": { tight: [], weak: ["quadriceps", "gluteus-maximus"], content: true },
+  },
+  notes: [{ id: "test-abc", title: "假共用筆記", layer: "mmt", cards: "all", patterns: false }],
+  images: [
+    { id: "ut1", pageId: "p1", page: 90, label: "假位置圖", layer: "認識／位置", attachTo: [{ kind: "muscle", id: "upper-trapezius" }] },
+    { id: "ut2", pageId: "p2", page: 91, label: "假測試圖", layer: "測試／徒手肌力測試", attachTo: [{ kind: "muscle", id: "upper-trapezius" }] },
+    { id: "q1", pageId: "p3", page: 324, label: "假股四頭肌圖", layer: "認識／位置", attachTo: [{ kind: "muscle", id: "quadriceps" }] },
+    { id: "uc1", pageId: "p4", page: 448, label: "假型態圖", layer: "姿勢型態卡", attachTo: [{ kind: "posture-pattern", id: "upper-crossed-syndrome" }] },
+    { id: "t1", pageId: "p5", page: 553, label: "假主題圖", layer: "主題內容", attachTo: [{ kind: "topic", id: "massage-evidence" }] },
+  ],
+  topics: ["massage-evidence"], updatedAt: "",
+});
+seed("行光肌肉教材-upper-trapezius", {
+  recordType: "muscle-content", key: "upper-trapezius", nameEn: "Fake trapezius", source: "假教材，第 90–91 頁", intro: "", overview: "",
+  layers: {
+    know: [{ markdown: "- 起點：假起點（第 90 頁）\n- 補充\n  - 假補充（我加的，書上沒有）" }],
+    mmt: [{ markdown: "- 測試姿勢：假測試姿勢" }], posture: [{ markdown: "- 假姿勢線索" }], use: [{ markdown: "- 伸展與強化：假伸展" }],
+  },
+  annotations: [],
+});
+seed("行光肌肉教材-quadriceps", {
+  recordType: "muscle-content", key: "quadriceps", nameEn: "Fake quadriceps", source: "假教材", intro: "假群組卡說明", overview: "### 四條的共通點\n\n- 假共通點",
+  layers: { know: [{ label: "假子肌一 Fakeus", markdown: "- 起點：子肌一" }, { label: "假子肌二 Fakeus", markdown: "- 起點：子肌二" }], mmt: [{ label: "假子肌一 Fakeus", markdown: "- 測試姿勢：一" }], posture: [{ markdown: "- 共用" }], use: [{ markdown: "- 共用運用" }] },
+  annotations: [{ section: "know", text: "假標注" }],
+});
+seed("行光肌肉共用筆記-test-abc", { recordType: "muscle-shared-note", id: "test-abc", title: "假共用筆記", source: "", markdown: "- 只存一份的假筆記" });
+seed("行光姿勢型態教材-upper-crossed-syndrome", { recordType: "posture-pattern-content", id: "upper-crossed-syndrome", nameEn: "Fake cross", source: "假教材", markdown: "- 假型態說明" });
+seed("行光修習主題內容-massage-evidence", { recordType: "practice-topic-content", id: "massage-evidence", name: "按摩的證據", source: "假教材", markdown: "- 假主題內容" });
+seed("行光道藏節點-group-antigravity", { recordType: "dao-node", kind: "group", id: "antigravity", name: "抗重力肌", members: [{ kind: "muscle", id: "quadriceps" }, { kind: "muscle", id: "gluteus-maximus" }], note: "", sourceNote: "" });
+seed("行光道藏節點-problem-itb", { recordType: "dao-node", kind: "problem", id: "itb", name: "髂脛束", members: [{ kind: "muscle", id: "gluteus-maximus" }, { kind: "muscle", id: "quadriceps" }], note: "假分支說明", sourceNote: "" });
+seed("行光道藏節點-problem-patellar-tracking", { recordType: "dao-node", kind: "problem", id: "patellar-tracking", name: "髕骨軌跡", members: [{ kind: "muscle", id: "quadriceps" }], note: "", sourceNote: "" });
+{
+  const id = randomUUID();
+  seed(`行光道藏連結-${id}`, { recordType: "dao-link", id, a: { kind: "muscle", id: "quadriceps" }, b: { kind: "muscle", id: "hamstrings" }, type: "antagonist", note: "假的匯入連結", createdAt: "", origin: "import" });
+}
+const seededRows = muscleRows.size;
 await foundation.installCurriculum();
 const entities = (await foundation.snapshot()).entities;
 const massage = entities.find((e) => e.kind === "item" && e.legacyKey === "massage");
@@ -92,6 +140,11 @@ await page.route("**/api/**", async (route) => {
       else if (method === "PATCH") data = { card: await muscles.saveSection(body.key, body.section, body.revision, body.content) };
       else if (body.action === "create-pattern") data = { pattern: await muscles.createPattern(body.createRequestId, body.input) };
       else data = { pattern: await muscles.editPattern(body.id, body.revision, body.input) };
+    } else if (url.pathname === "/api/dojo/muscles/content") {
+      const q = url.searchParams;
+      data = q.get("card") ? await muscles.cardContent(q.get("card")) : q.get("pattern") ? await muscles.patternContent(q.get("pattern")) : { content: await muscles.topicContent(q.get("topic")) };
+    } else if (url.pathname === "/api/dojo/muscles/images") {
+      data = { images: await muscles.images({ kind: url.searchParams.get("kind"), id: url.searchParams.get("id") }) };
     } else if (url.pathname === "/api/dojo/muscles/answers") {
       if (method === "GET") data = { answers: await muscles.listAnswers(url.searchParams.get("card")) };
       else if (method === "POST") data = { answers: await muscles.addAnswers(body.card, body.createRequestId, body.entries) };
@@ -128,16 +181,17 @@ const field = (label) => card.getByRole("tabpanel").filter({ visible: true }).ge
 try {
   await page.goto(`${base}/practice/learning?learningItem=massage&tab=path`);
   await pathNav.waitFor();
-  // 十條路徑都看得到，五十張卡各在自己的部位。
+  // 九個部位加觸康健路徑；六十七張卡各在自己的部位；足底筋膜不再是卡。
   assert.deepEqual(await pathNav.getByRole("link").allTextContents(), ["頭", "頸", "肩", "背", "上肢", "臀", "大腿", "小腿", "腳底", "觸康健十四肌"]);
-  const expected = { 頭: 3, 頸: 5, 肩: 11, 背: 7, 上肢: 6, 臀: 5, 大腿: 4, 小腿: 5, 腳底: 4 };
+  const expected = { 頭: 3, 頸: 6, 肩: 12, 背: 8, 上肢: 8, 臀: 6, 大腿: 5, 小腿: 7, 腳底: 12 };
   let total = 0;
   for (const [name, count] of Object.entries(expected)) {
     await openPath(name);
     assert.equal(await page.locator(".muscle-path .muscle-path-list li").count(), count, name);
     total += count;
   }
-  assert.equal(total, 50);
+  assert.equal(total, 67);
+  assert.equal(await page.locator(".muscle-path").getByText("足底筋膜").count(), 0);
   await openPath("觸康健十四肌");
   const tfhNames = await page.locator(".muscle-path .muscle-path-list li b").allTextContents();
   assert.equal(tfhNames.length, 14);
@@ -145,60 +199,65 @@ try {
   assert.equal(tfhNames[10], "三角肌（前束）");
   assert.equal(tfhNames[7], "髂腰肌（腰大肌）");
   await noOverflow("tfh path");
-  // 原有五個主題仍在「既有主題」區。
+  // 原有五個主題仍在；新增第三個階段與三個主題。
   const legacySection = page.locator(".muscle-legacy-topics");
-  for (const name of ["回看上斜方肌", "辨認肩胛提肌", "延伸到其他部位", "向客人解說", "評估與禁忌專題"])
+  for (const name of ["回看上斜方肌", "辨認肩胛提肌", "延伸到其他部位", "向客人解說", "評估與禁忌專題", "按摩的證據", "按摩的作用機制", "受傷之後的冷熱處理"])
     await legacySection.locator(".practice-topic-card summary b", { hasText: name }).waitFor({ state: "attached" });
-  assert.equal(muscleWrites, 0, "空卡不先寫入");
+  await legacySection.getByRole("heading", { name: "按摩的原理與應用" }).waitFor();
+  assert.equal(muscleWrites, 0, "只看不寫");
 
-  // 上斜方肌：三層、測試三分頁、舊紀錄只讀列出。
+  // 上斜方肌：教材內容、圖片、共用筆記、匯入的型態歸屬；本人欄位留空時不顯示空框。
   await openMuscle("肩", "上斜方肌");
   assert.equal(await card.getByRole("heading", { level: 2 }).textContent(), "上斜方肌");
-  assert.deepEqual(await card.locator(".muscle-status li").allTextContents(), ["認識 未建", "徒手肌力測試 未建", "姿勢評估 未建", "運用 未建"]);
+  assert.deepEqual(await card.locator(".muscle-status li").allTextContents(), ["認識 已建", "徒手肌力測試 已建", "姿勢評估 已建", "運用 已建"]);
+  await card.locator(".muscle-textbook").getByText("假起點（第 90 頁）").waitFor();
+  await card.locator(".muscle-textbook").getByText("假補充（我加的，書上沒有）").waitFor();
+  await card.getByText("假位置圖・第 90 頁").waitFor();
+  await card.getByText("教材截圖僅供自學，版權屬於出版社").first().waitFor();
+  assert.equal(await card.locator(".muscle-image img").first().getAttribute("src"), PIXEL);
   await card.getByRole("link", { name: "上斜方肌舊紀錄" }).waitFor();
-  await card.getByText("這張卡還沒有內容，沒有可以出題的欄位。").waitFor();
-  await card.getByLabel("起點", { exact: true }).fill("教材所寫的起點");
-  await card.getByRole("button", { name: "保存認識" }).click();
-  await card.getByText("認識已保存。").waitFor();
-  assert.equal(await status("認識").textContent(), "已建");
-  // 測試三分頁各自保存。
+  assert.equal(await card.locator("textarea:visible").count(), 1, "只有貼回成果的輸入框，本人欄位留空不顯示空框");
+  assert.equal(await card.getByText("（由你寫）").count(), 0);
   await testTab("徒手肌力測試").click();
-  await card.getByText("英國醫學研究委員會（MRC）0 到 5 級").waitFor();
-  await field("測試姿勢").fill("教材的測試姿勢");
-  await card.getByRole("button", { name: "保存徒手肌力測試" }).click();
-  await card.getByText("徒手肌力測試已保存。").waitFor();
+  await card.locator(".muscle-fixed-field").getByText("本書的 0/5 到 5/5").waitFor();
+  await card.getByRole("tabpanel").filter({ visible: true }).getByText("假測試姿勢").waitFor();
+  await card.getByRole("tabpanel").filter({ visible: true }).getByText("假測試圖・第 91 頁").waitFor();
+  await card.getByRole("tabpanel").filter({ visible: true }).getByText("共用筆記：假共用筆記").waitFor();
+  await card.getByRole("button", { name: "填寫我的測試筆記" }).click();
+  await field("我的測試筆記").fill("我自己的測試筆記");
+  await card.getByRole("button", { name: "保存我的測試筆記" }).click();
+  await card.locator(".muscle-user-fields").getByText("我自己的測試筆記").waitFor();
   await testTab("姿勢評估").click();
-  await card.getByRole("checkbox", { name: "上交叉症候群" }).check();
-  await card.getByLabel("在上交叉症候群中偏緊還是偏弱").selectOption("tight");
-  await card.getByRole("button", { name: "保存姿勢評估" }).click();
-  await card.getByText("姿勢評估已保存。").waitFor();
+  const posturePanel = card.getByRole("tabpanel").filter({ visible: true });
+  await posturePanel.getByRole("link", { name: "上交叉症候群" }).waitFor();
+  await posturePanel.getByText("：在其中偏緊").waitFor();
   await testTab("觸康健檢測").click();
   await card.getByText("這條肌肉不在觸康健十四肌之內").waitFor();
-  assert.equal(await testTab("觸康健檢測").locator("small").textContent(), "不在十四肌內");
-  assert.equal(await status("姿勢評估").textContent(), "已建");
-  assert.equal(await status("運用").textContent(), "未建");
+  await card.getByRole("button", { name: "填寫對客人的英文解說句" }).click();
+  await card.getByLabel("對客人的英文解說句", { exact: true }).fill("This muscle lifts your shoulder.");
+  await card.getByRole("button", { name: "保存對客人的英文解說句" }).click();
+  await card.locator(".muscle-user-fields").getByText("This muscle lifts your shoulder.").waitFor();
   // 重新整理後仍在。
   await page.reload();
   await card.getByRole("heading", { level: 2 }).waitFor();
-  assert.equal(await card.getByLabel("起點", { exact: true }).inputValue(), "教材所寫的起點");
-  assert.equal(await card.getByLabel("止點", { exact: true }).inputValue(), "");
+  await card.locator(".muscle-user-fields").getByText("This muscle lifts your shoulder.").waitFor();
   await testTab("徒手肌力測試").click();
-  assert.equal(await field("測試姿勢").inputValue(), "教材的測試姿勢");
+  await card.locator(".muscle-user-fields").getByText("我自己的測試筆記").waitFor();
+  await card.getByText("假位置圖・第 90 頁").waitFor();
   await noOverflow("muscle card");
 
-  // 討論包：只放有內容的欄位；貼回後各筆記在所屬的層。
+  // 討論包：整張卡（教材內容與本人欄位）＋規則；留空欄位不出題。
   await card.getByText("查看討論包內容").click();
   const pack = await card.locator(".muscle-pack").textContent();
-  assert.match(pack, /起點：教材所寫的起點/);
+  assert.match(pack, /假起點（第 90 頁）/);
+  assert.match(pack, /我的測試筆記：我自己的測試筆記/);
+  assert.match(pack, /相關的姿勢型態：上交叉症候群（在其中偏緊）/);
   assert.match(pack, /一次只出一題/);
   assert.match(pack, /不得自己補充任何解剖事實/);
-  assert.match(pack, /相關的姿勢型態：上交叉症候群（在其中偏緊）/);
-  assert.doesNotMatch(pack, /止點/);
-  assert.doesNotMatch(pack, /【運用】/);
-  assert.doesNotMatch(pack, /觸康健/);
+  assert.doesNotMatch(pack, /觸康健|由你寫/);
   await card.getByLabel("貼回成果").fill([
     "```", "===肌肉卡答題/v1===", "卡片：上斜方肌", "層：認識", "題目：起點在哪裡？", "我的答案：我記得的起點", "不一致：和卡片的起點描述不同", "===題目結束===",
-    "===肌肉卡答題/v1===", "卡片：上斜方肌", "層：徒手肌力測試", "題目：測試姿勢？", "我的答案：教材的測試姿勢", "不一致：無", "===題目結束===", "```",
+    "===肌肉卡答題/v1===", "卡片：上斜方肌", "層：徒手肌力測試", "題目：測試姿勢？", "我的答案：坐姿", "不一致：無", "===題目結束===", "```",
   ].join("\n"));
   await card.getByRole("button", { name: "核對貼回內容" }).click();
   await card.getByRole("button", { name: "保存 2 筆答題紀錄" }).click();
@@ -208,7 +267,7 @@ try {
   await knowAnswers.getByText("起點在哪裡？", { exact: true }).waitFor();
   assert.equal(await knowAnswers.locator(".muscle-answer").count(), 1);
 
-  // 帶類型的連結：雙方的局部視窗都看得到，點擊跳轉，跨路徑時路徑跟著切換。
+  // 手動連結：雙方的局部視窗都看得到，點擊跳轉，跨部位時路徑跟著切換。
   await card.locator(".muscle-add-link summary").click();
   await card.getByLabel("連結類型").selectOption("synergist");
   await card.getByLabel("連到哪一張卡").selectOption("levator-scapulae");
@@ -219,71 +278,86 @@ try {
   await local.getByRole("link", { name: "肩胛提肌" }).click();
   await card.getByRole("heading", { level: 2, name: "肩胛提肌" }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get("path"), "neck");
-  assert.equal(await pathNav.locator("[aria-current=page]").textContent(), "頸");
   await local.getByText("一起上提肩胛").waitFor();
-  await local.getByRole("link", { name: "上斜方肌" }).waitFor();
 
-  // 同一個姿勢型態：由姿勢評估自動互連，也連到型態卡。
-  await openMuscle("背", "下斜方肌");
-  await testTab("姿勢評估").click();
-  await card.getByRole("checkbox", { name: "上交叉症候群" }).check();
-  await card.getByLabel("在上交叉症候群中偏緊還是偏弱").selectOption("weak");
-  await card.getByRole("button", { name: "保存姿勢評估" }).click();
-  await card.getByText("姿勢評估已保存。").waitFor();
-  const posture = local.locator(".muscle-link-group").filter({ hasText: "同一個姿勢型態" });
-  await posture.getByRole("link", { name: "上斜方肌" }).waitFor();
-  await posture.getByText("上交叉症候群：上斜方肌偏緊、下斜方肌偏弱").waitFor();
-  await posture.getByRole("link", { name: "上交叉症候群" }).click();
+  // 股四頭肌：群組卡（整組與每條肌肉可展開），局部視窗看得到拮抗、群組、問題、型態。
+  await openMuscle("大腿", "股四頭肌");
+  await card.locator(".muscle-intro").getByText("假群組卡說明").waitFor();
+  await card.locator(".muscle-overview").getByText("假共通點").waitFor();
+  await card.locator(".muscle-member-block summary", { hasText: "假子肌一 Fakeus" }).first().click();
+  await card.locator(".muscle-member-block[open] li", { hasText: "子肌一" }).first().waitFor();
+  await card.locator(".muscle-annotations").getByText("標注：假標注").waitFor();
+  const group = (name) => local.locator(".muscle-link-group").filter({ hasText: name });
+  await group("拮抗").getByRole("link", { name: "膕旁肌" }).waitFor();
+  await group("同一個群組").getByRole("link", { name: "抗重力肌" }).waitFor();
+  await group("同一個問題").getByRole("link", { name: "髂脛束" }).waitFor();
+  await group("同一個問題").getByRole("link", { name: "髕骨軌跡" }).waitFor();
+  await group("同一個姿勢型態").getByRole("link", { name: "膝反張步態" }).waitFor();
+  await group("拮抗").getByRole("link", { name: "膕旁肌" }).click();
+  await card.getByRole("heading", { level: 2, name: "膕旁肌" }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("path"), "thigh");
+
+  // 型態卡：教材內容、圖片，自動列出偏緊四張、偏弱三張。
+  await page.goto(`${base}/practice/learning?learningItem=massage&tab=path&pattern=upper-crossed-syndrome`);
   await page.getByRole("heading", { level: 2, name: "上交叉症候群" }).waitFor();
-  const members = page.locator(".muscle-card .muscle-layer");
-  await members.locator(".muscle-link-group").filter({ hasText: "偏緊" }).first().getByRole("link", { name: "上斜方肌" }).waitFor();
-  await members.locator(".muscle-link-group").filter({ hasText: "偏弱" }).first().getByRole("link", { name: "下斜方肌" }).waitFor();
-  await page.getByLabel("觀察重點", { exact: true }).fill("我的觀察筆記");
-  await page.getByRole("button", { name: "保存型態卡" }).click();
-  await page.getByText("型態卡已保存。").waitFor();
+  await page.getByText("假型態說明").waitFor();
+  await page.getByText("假型態圖・第 448 頁").waitFor();
+  const members = page.locator(".muscle-card .muscle-layer").last();
+  assert.equal(await members.locator(".muscle-link-group").filter({ hasText: "偏緊" }).first().locator("li").count(), 4);
+  assert.equal(await members.locator(".muscle-link-group").filter({ hasText: "偏弱" }).first().locator("li").count(), 3);
 
-  // 觸康健路徑與部位路徑是同一張卡；經絡預填，十四肌的觸康健分頁可以保存。
+  // 觸康健路徑與部位路徑是同一張卡；經絡預填，十四肌的觸康健欄位由本人填。
+  await page.goto(`${base}/practice/learning?learningItem=massage&tab=path`);
   await openMuscle("觸康健十四肌", "三角肌（前束）");
   assert.equal(new URL(page.url()).searchParams.get("path"), "touch-for-health");
   assert.equal(await status("觸康健檢測").textContent(), "未建");
   await testTab("觸康健檢測").click();
-  assert.equal(await field("對應經絡").inputValue(), "膽經");
-  await field("神經淋巴點").fill("教材的神經淋巴點");
-  await card.getByRole("button", { name: "保存觸康健檢測" }).click();
-  await card.getByText("觸康健檢測已保存。").waitFor();
-  assert.equal(await status("觸康健檢測").textContent(), "已建");
+  await card.getByRole("tabpanel").filter({ visible: true }).getByText("膽經").waitFor();
+  await card.getByRole("button", { name: "填寫神經淋巴點" }).click();
+  await field("神經淋巴點").fill("我寫的神經淋巴點");
+  await card.getByRole("button", { name: "保存神經淋巴點" }).click();
+  await card.locator(".muscle-user-fields").getByText("我寫的神經淋巴點").waitFor();
+  await status("觸康健檢測").filter({ hasText: "已建" }).waitFor();
   await openMuscle("肩", "三角肌");
   await testTab("觸康健檢測").click();
-  assert.equal(await field("神經淋巴點").inputValue(), "教材的神經淋巴點");
+  await card.locator(".muscle-user-fields").getByText("我寫的神經淋巴點").waitFor();
+
+  // 按摩主題：主題頁面看得到教材內容與圖片。
+  await page.goto(`${base}/practice/learning?learningItem=massage&tab=path&topic=massage-evidence`);
+  await page.locator(".muscle-topic-textbook").getByText("假主題內容").waitFor();
+  await page.locator(".muscle-topic-textbook").getByText("假主題圖・第 553 頁").waitFor();
 
   // 自己新增型態卡。
-  await openPath("頭");
+  await page.goto(`${base}/practice/learning?learningItem=massage&tab=path&path=head`);
   await page.getByLabel("新的型態名稱").fill("圓肩");
   await page.getByRole("button", { name: "新增型態卡" }).click();
   await page.locator(".muscle-patterns").getByRole("link", { name: "圓肩" }).waitFor();
   await noOverflow("path list");
 
-  // 道藏肌肉知識網絡：同一批連結。
+  // 道藏肌肉知識網絡：全部卡片、型態卡、節點與連結。
   await page.goto(`${base}/dao/muscles`);
   await page.getByRole("heading", { level: 1, name: "肌肉知識網絡" }).waitFor();
-  const synergy = page.locator(".muscle-network-links").filter({ hasText: "協同" });
-  await synergy.getByText("一起上提肩胛").waitFor();
-  await page.locator(".muscle-network-links").filter({ hasText: "同一個姿勢型態" }).getByText("上交叉症候群：上斜方肌偏緊、下斜方肌偏弱").waitFor();
-  await page.getByLabel("只看和這張卡直接相連的").selectOption("muscle:levator-scapulae");
-  assert.equal(await page.locator(".muscle-network-links li").count(), 1);
+  await page.getByRole("heading", { level: 2, name: "群組與問題" }).waitFor();
+  await page.getByRole("button", { name: "問題・髂脛束" }).first().click();
+  await page.getByText("問題「髂脛束」：假分支說明").waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("focus"), "problem:itb");
+  assert.equal(await page.locator(".muscle-network-links li").count(), 2);
   await noOverflow("dao network");
-  await synergy.getByRole("link", { name: "肩胛提肌" }).click();
-  await page.locator(".muscle-card").getByRole("heading", { level: 2, name: "肩胛提肌" }).waitFor();
+  await page.getByLabel("只看和這張卡直接相連的").selectOption("muscle:levator-scapulae");
+  await page.locator(".muscle-network-links").filter({ hasText: "協同" }).getByText("一起上提肩胛").waitFor();
+  await page.locator(".muscle-network-links").filter({ hasText: "協同" }).getByRole("link", { name: "上斜方肌" }).click();
+  await page.locator(".muscle-card").getByRole("heading", { level: 2, name: "上斜方肌" }).waitFor();
   await page.screenshot({ path: `${output}/muscle-card.png`, fullPage: true });
 
-  // 紅線：畫面上沒有進度條、百分比或完成率。
-  for (const url of [`${base}/practice/learning?learningItem=massage&tab=path&path=shoulder&muscle=upper-trapezius`, `${base}/dao/muscles`]) {
+  // 紅線：沒有進度條、百分比或完成率。
+  for (const url of [`${base}/practice/learning?learningItem=massage&tab=path&path=thigh&muscle=quadriceps`, `${base}/dao/muscles`]) {
     await page.goto(url);
     await page.locator(".muscle-learning, .muscle-network").first().waitFor();
     await page.waitForTimeout(500);
     assert.equal(await page.locator("progress, [role=progressbar]").count(), 0);
     assert.doesNotMatch(await page.locator("main, body").first().innerText(), /\d+\s*%|完成率/);
   }
+  assert(muscleRows.size > seededRows);
   assert.deepEqual(pageErrors, []);
   console.log("muscle-cards UI tests passed");
 } catch (error) {

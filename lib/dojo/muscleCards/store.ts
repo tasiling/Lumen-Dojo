@@ -1,5 +1,6 @@
 import "server-only";
 import { createKnowledgeEntry } from "@/lib/notion/mutations";
+import { notion, withNotionRateLimit } from "@/lib/notion/client";
 import { archiveJsonRecordById, listJsonRecords, updateJsonRecordById } from "../notionStore";
 import { learningOwner } from "../learningFoundation/store";
 import { withLearningWriteLock } from "../learningFoundation/fileLock";
@@ -20,4 +21,14 @@ export const muscleCards = muscleService({
     await archiveJsonRecordById(id, prefix);
   },
   exclusive: withLearningWriteLock,
+  // 圖片紀錄的頁面內文第一個圖片區塊；Notion 給的檔案網址有時效，所以每次現取、不存。
+  imageUrl: async (pageId) => {
+    const children = await withNotionRateLimit(() => notion().blocks.children.list({ block_id: pageId, page_size: 10 }));
+    for (const block of children.results) {
+      if (!("type" in block) || block.type !== "image") continue;
+      const image = block.image;
+      return image.type === "file" ? image.file.url : image.type === "external" ? image.external.url : null;
+    }
+    return null;
+  },
 });

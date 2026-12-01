@@ -76,6 +76,7 @@ export default function MuscleLearning({ item, stages, topics, readingReturn, bu
           </section>
           <PatternList snapshot={snapshot} refresh={refresh} />
         </>)}
+    <p className="muscle-muted"><Link href="/practice/muscle-import">匯入肌肉教材</Link></p>
     <section className="muscle-legacy-topics" aria-labelledby="muscle-legacy-title">
       <h2 id="muscle-legacy-title">既有主題</h2>
       <PracticeLearningPath key={item.id} stages={stages} topics={topics} readingReturn={readingReturn} busy={busy} onChangeStatus={onChangeStatus} />

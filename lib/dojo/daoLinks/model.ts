@@ -12,9 +12,11 @@ export const LINK_TYPES = {
   "same-action": "同一個動作",
   "same-test": "同一個測試",
   "same-posture": "同一個姿勢型態",
+  "same-group": "同一個群組",
+  "same-problem": "同一個問題",
 } as const;
 export type LinkType = keyof typeof LINK_TYPES;
-/** 手動建立的連結類型；「同一個姿勢型態」由姿勢評估自動產生，不能手動建。 */
+/** 手動建立的連結類型；姿勢型態、群組、問題的連結由資料自動產生，不能手動建。 */
 export const MANUAL_LINK_TYPES: LinkType[] = ["synergist", "antagonist", "same-action", "same-test"];
 
 export type DaoLink = {
@@ -27,6 +29,8 @@ export type DaoLink = {
   type: LinkType;
   note: string;
   createdAt: string;
+  /** 由教材匯入建立的連結；手動建立的沒有這個欄位。 */
+  origin?: "import";
 };
 /** 網絡上的一條連結：存下來的手動連結，或由卡片內容推導的自動連結。 */
 export type NetworkLink = { id: string; a: CardRef; b: CardRef; type: LinkType; note: string; derived: boolean };
@@ -59,7 +63,10 @@ export function normalizeLink(value: unknown, owner: string): DaoLink | null {
   try {
     const a = parseRef(v.a), b = parseRef(v.b);
     if (!Object.hasOwn(LINK_TYPES, String(v.type))) return null;
-    return { schema: 1, recordType: "dao-link", owner, id: v.id, a, b, type: v.type as LinkType, note: typeof v.note === "string" ? v.note : "", createdAt: String(v.createdAt ?? "") };
+    return {
+      schema: 1, recordType: "dao-link", owner, id: v.id, a, b, type: v.type as LinkType, note: typeof v.note === "string" ? v.note : "",
+      createdAt: String(v.createdAt ?? ""), ...(v.origin === "import" ? { origin: "import" as const } : {}),
+    };
   } catch {
     return null;
   }

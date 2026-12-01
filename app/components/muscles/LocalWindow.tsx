@@ -63,7 +63,7 @@ export default function LocalWindow({ self, snapshot, onChanged, allowAdd }: {
       return <div className="muscle-link-group" key={linkType}>
         <h4>{LINK_TYPES[linkType]}</h4>
         <ul>{group.map(({ link, other }) => {
-          const label = cardLabel(other, snapshot.patterns);
+          const label = cardLabel(other, snapshot);
           return <li key={link.id}>
             <Link href={practiceCardHref(other, params)}>{label}</Link>
             {link.note && <span className="muscle-link-note">{link.note}</span>}

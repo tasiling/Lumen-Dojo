@@ -3,11 +3,17 @@ import { LearningError, uuidPattern } from "../learningFoundation/model";
 import { LINK_PREFIX, linkInput, linkTitle, normalizeLink, type DaoLink, type NetworkLink } from "../daoLinks/model";
 import { SEED_PATTERNS, muscleByKey } from "./catalog";
 import {
-  ANSWER_PREFIX, CARD_PREFIX, PATTERN_FIELDS, PATTERN_PREFIX, SECTIONS, answerInput, answerTitle, cardTitle, isPatternId, isSectionKey,
+  ANSWER_PREFIX, CARD_PREFIX, PATTERN_FIELDS, PATTERN_PREFIX, answerInput, answerTitle, cardTitle, isPatternId, isSectionKey,
   patternCards, patternInput, patternTitle, sectionInput,
   type AnswerRecord, type MuscleCardRecord, type PatternCard, type PatternRecord, type SectionKey, type StoredSection,
 } from "./model";
-import { cardExists, networkLinks } from "./network";
+import { cardExists, networkLinks, type NetworkContext } from "./network";
+import {
+  CONTENT_INDEX_TITLE, CONTENT_PREFIX, NODE_PREFIX, NOTE_PREFIX, PATTERN_CONTENT_PREFIX, TOPIC_CONTENT_PREFIX, imagesFor, notesFor,
+  type CardContentRecord, type ContentIndex, type NodeRecord, type PatternContentRecord, type SharedNoteRecord, type TopicContentRecord,
+} from "./content";
+import { allowedFields } from "./model";
+import type { CardRef } from "../daoLinks/model";
 
 export type JsonRow = { id: string; title: string; value: unknown };
 export type MuscleRepository = {
@@ -18,8 +24,15 @@ export type MuscleRepository = {
   update(rowId: string, prefix: string, title: string, value: unknown): Promise<void>;
   archive(rowId: string, prefix: string): Promise<void>;
   exclusive<T>(fn: () => Promise<T>): Promise<T>;
+  /** 教材圖片：每次從 Notion 取得當下有效的檔案網址，不存網址。 */
+  imageUrl?(pageId: string): Promise<string | null>;
 };
-export type MuscleSnapshot = { cards: MuscleCardRecord[]; patterns: PatternCard[]; links: NetworkLink[] };
+export type NodeView = Pick<NodeRecord, "kind" | "id" | "name" | "members" | "note" | "sourceNote">;
+export type MuscleSnapshot = {
+  cards: MuscleCardRecord[]; patterns: PatternCard[]; links: NetworkLink[]; index: ContentIndex | null; nodes: NodeView[];
+};
+export type CardContentView = { content: CardContentRecord | null; notes: Pick<SharedNoteRecord, "id" | "title" | "markdown">[] };
+export type ImageView = { id: string; url: string; page: number | null; label: string; layer: string };
 
 const conflict = (what: string) => new LearningError(`${what}有重複或無法解析的紀錄，請人工確認`, 409);
 const requestIdPattern = /^[0-9a-f-]{36}$/i;
@@ -39,19 +52,23 @@ function validSection(value: unknown, section: SectionKey): value is StoredSecti
   return Boolean(
     s && typeof s === "object" && Number.isInteger(s.revision) && s.revision >= 1 && typeof s.updatedAt === "string" &&
     s.fields && typeof s.fields === "object" &&
-    Object.entries(s.fields).every(([k, v]) => typeof v === "string" && SECTIONS[section].fields.some((f) => f.key === k)) &&
+    Object.entries(s.fields).every(([k, v]) => typeof v === "string" && allowedFields(section).some((f) => f.key === k)) &&
     (s.patterns === undefined || (section === "posture" && Array.isArray(s.patterns) && s.patterns.every((p) => isPatternId(p?.patternId)))),
   );
 }
 
 export function muscleService(repo: MuscleRepository) {
   async function cardRows() {
-    const rows = await repo.list(CARD_PREFIX);
+    // 目錄已經移除的卡（例如改成節點的足底筋膜）：紀錄保留不刪，只是不顯示。
+    const rows = (await repo.list(CARD_PREFIX)).filter((row) => {
+      const v = row.value as MuscleCardRecord | null;
+      return !(v && v.recordType === "muscle-card" && v.owner === repo.owner && typeof v.key === "string" && !muscleByKey(v.key) && row.title === cardTitle(v.key));
+    });
     const seen = new Set<string>();
     return rows.map((row) => {
       const v = row.value as MuscleCardRecord | null;
       if (
-        !v || v.schema !== 1 || v.recordType !== "muscle-card" || v.owner !== repo.owner || !muscleByKey(v.key) ||
+        !v || v.schema !== 1 || v.recordType !== "muscle-card" || v.owner !== repo.owner ||
         row.title !== cardTitle(v.key) || seen.has(v.key) || !v.sections || typeof v.sections !== "object" ||
         Object.entries(v.sections).some(([k, s]) => !isSectionKey(k) || !validSection(s, k))
       )
@@ -83,15 +100,76 @@ export function muscleService(repo: MuscleRepository) {
       return { row, link };
     });
   }
+  /** 只讀匯入腳本寫的紀錄；擁有者或類型不符的略過，不讓教材資料擋住本人的卡。 */
+  async function owned<T extends { owner: string; recordType: string }>(prefix: string, recordType: string, exact?: string): Promise<T[]> {
+    const rows = await repo.list(exact ?? prefix);
+    return rows
+      .filter((row) => !exact || row.title === exact)
+      .map((row) => row.value as T)
+      .filter((v) => v && v.owner === repo.owner && v.recordType === recordType);
+  }
+  async function readIndex(): Promise<ContentIndex | null> {
+    return (await owned<ContentIndex>(CONTENT_INDEX_TITLE, "muscle-content-index", CONTENT_INDEX_TITLE))[0] ?? null;
+  }
+  async function readNodes(): Promise<NodeView[]> {
+    return (await owned<NodeRecord>(NODE_PREFIX, "dao-node"))
+      .map(({ kind, id, name, members, note, sourceNote }) => ({ kind, id, name, members, note, sourceNote }))
+      .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, "zh-Hant"));
+  }
+  async function context(): Promise<NetworkContext & { cards: MuscleCardRecord[]; stored: DaoLink[] }> {
+    const [cards, patterns, links, index, nodes] = await Promise.all([cardRows(), patternRows(), linkRows(), readIndex(), readNodes()]);
+    return { cards: cards.map((c) => c.card), patterns: patternCards(patterns.map((p) => p.pattern)), stored: links.map((l) => l.link), index, nodes };
+  }
   async function snapshot(): Promise<MuscleSnapshot> {
-    const [cards, patterns, links] = await Promise.all([cardRows(), patternRows(), linkRows()]);
-    const cardList = cards.map((c) => c.card);
-    const patternList = patternCards(patterns.map((p) => p.pattern));
-    return { cards: cardList, patterns: patternList, links: networkLinks(links.map((l) => l.link), cardList, patternList) };
+    const ctx = await context();
+    return { cards: ctx.cards, patterns: ctx.patterns, links: networkLinks(ctx.stored, ctx.cards, ctx), index: ctx.index ?? null, nodes: ctx.nodes ?? [] };
   }
 
   return {
     snapshot,
+
+    async cardContent(key: string): Promise<CardContentView> {
+      if (!muscleByKey(key)) throw new LearningError("找不到這張肌肉卡", 404);
+      const [content, index] = await Promise.all([
+        owned<CardContentRecord>(CONTENT_PREFIX, "muscle-content", `${CONTENT_PREFIX}${key}`),
+        readIndex(),
+      ]);
+      const placed = notesFor(index, key);
+      const notes = placed.length ? await owned<SharedNoteRecord>(NOTE_PREFIX, "muscle-shared-note") : [];
+      return {
+        content: content[0] ?? null,
+        notes: placed.flatMap((p) => notes.filter((n) => n.id === p.id).map(({ id, title, markdown }) => ({ id, title, markdown }))),
+      };
+    },
+    async patternContent(id: string) {
+      if (!isPatternId(id)) throw new LearningError("找不到這張型態卡", 404);
+      const [content, index] = await Promise.all([
+        owned<PatternContentRecord>(PATTERN_CONTENT_PREFIX, "posture-pattern-content", `${PATTERN_CONTENT_PREFIX}${id}`),
+        readIndex(),
+      ]);
+      const placed = (index?.notes ?? []).filter((n) => n.patterns);
+      const notes = placed.length ? await owned<SharedNoteRecord>(NOTE_PREFIX, "muscle-shared-note") : [];
+      return {
+        content: content[0] ?? null,
+        notes: placed.flatMap((p) => notes.filter((n) => n.id === p.id).map(({ id: noteId, title, markdown }) => ({ id: noteId, title, markdown }))),
+      };
+    },
+    async topicContent(id: string): Promise<TopicContentRecord | null> {
+      if (!/^[a-z0-9-]{1,80}$/.test(id)) throw new LearningError("找不到這個主題", 404);
+      return (await owned<TopicContentRecord>(TOPIC_CONTENT_PREFIX, "practice-topic-content", `${TOPIC_CONTENT_PREFIX}${id}`))[0] ?? null;
+    },
+    /** 掛在這張卡上的教材圖片，網址每次現取。 */
+    async images(ref: CardRef): Promise<ImageView[]> {
+      const index = await readIndex();
+      const list = imagesFor(index, ref);
+      if (!repo.imageUrl) return [];
+      const out: ImageView[] = [];
+      for (const image of list) {
+        const url = await repo.imageUrl(image.pageId);
+        if (url) out.push({ id: image.id, url, page: image.page, label: image.label, layer: image.layer });
+      }
+      return out;
+    },
 
     /** 只保存一層（測試層是一個分頁）；其他層與其他分頁原樣保留。第一次保存才建立紀錄。 */
     saveSection: (key: string, section: unknown, revision: unknown, content: unknown) =>
@@ -206,11 +284,11 @@ export function muscleService(repo: MuscleRepository) {
     createLink: (createRequestId: unknown, input: unknown) =>
       repo.exclusive(async () => {
         const id = derivedUuid(hashed(repo.owner, "link", requestId(createRequestId)));
-        const [links, patterns] = await Promise.all([linkRows(), patternRows()]);
+        const ctx = await context();
+        const links = ctx.stored.map((link) => ({ link }));
         const existing = links.find((l) => l.link.id === id);
         if (existing) return existing.link;
-        const known = patternCards(patterns.map((p) => p.pattern));
-        const fields = linkInput(input, (ref) => cardExists(ref, known));
+        const fields = linkInput(input, (ref) => cardExists(ref, ctx));
         const same = (x: DaoLink) =>
           x.type === fields.type && x.note === fields.note &&
           ((x.a.kind === fields.a.kind && x.a.id === fields.a.id && x.b.kind === fields.b.kind && x.b.id === fields.b.id) ||

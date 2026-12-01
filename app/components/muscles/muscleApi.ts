@@ -1,6 +1,6 @@
 import type { MuscleSnapshot } from "@/lib/dojo/muscleCards/service";
 import type { CardRef } from "@/lib/dojo/daoLinks/model";
-import { MUSCLE_KIND, PATTERN_KIND } from "@/lib/dojo/muscleCards/network";
+import { GROUP_KIND, MUSCLE_KIND, PATTERN_KIND, PROBLEM_KIND, TOPIC_KIND } from "@/lib/dojo/muscleCards/network";
 import { pathForMuscle } from "@/lib/dojo/muscleCards/catalog";
 
 export type { MuscleSnapshot };
@@ -24,9 +24,16 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/** 修習所裡一張卡的網址。肌肉卡跨路徑時，路徑跟著切換到它的部位。 */
+/** 一張卡的網址。肌肉卡跨路徑時，路徑跟著切換到它的部位；群組與問題節點在道藏；按摩主題在既有主題區。 */
 export function practiceCardHref(ref: CardRef, base: URLSearchParams | null): string {
+  if (ref.kind === GROUP_KIND || ref.kind === PROBLEM_KIND) return `/dao/muscles?focus=${encodeURIComponent(`${ref.kind}:${ref.id}`)}`;
   const q = new URLSearchParams(base?.toString() ?? "");
+  if (ref.kind === TOPIC_KIND) {
+    if (!q.get("learningItem")) q.set("learningItem", "massage");
+    q.set("tab", "path");
+    q.set("topic", ref.id);
+    return `/practice/learning?${q}#muscle-legacy-title`;
+  }
   if (!q.get("learningItem")) q.set("learningItem", "massage");
   q.set("tab", "path");
   if (ref.kind === MUSCLE_KIND) {

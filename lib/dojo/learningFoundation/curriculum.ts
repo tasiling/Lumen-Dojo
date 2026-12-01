@@ -49,6 +49,26 @@ export const CURRICULUM: Record<string, Curriculum> = {
             "expectedOutcome": "記下依據、適用範圍與要向老師確認的問題。"
           }
         ]
+      },
+      {
+        "name": "按摩的原理與應用",
+        "topics": [
+          {
+            "name": "按摩的證據",
+            "description": "讀教材第 552–553 頁的整理，知道按摩對哪些狀況有研究支持、效果大約能維持多久",
+            "expectedOutcome": "能說出三種狀況的研究結果，以及對客人說明時要注意的地方"
+          },
+          {
+            "name": "按摩的作用機制",
+            "description": "從身體五個系統和四種可能的機制，理解按摩為什麼可能有效",
+            "expectedOutcome": "能用自己的話說明一個系統的作用，並說出生物－心理－社會模型的三個面向"
+          },
+          {
+            "name": "受傷之後的冷熱處理",
+            "description": "學會受傷後先判斷要不要轉介，再依受傷時間選 PRICE 或 METH",
+            "expectedOutcome": "能照流程圖判斷一個情境該怎麼建議，並說出理由"
+          }
+        ]
       }
     ]
   },
