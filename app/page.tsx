@@ -110,6 +110,7 @@ export default function TodayPage() {
   const [eveningFeedback, setEveningFeedback] = useState<string | null>(null);
   const [logText, setLogText] = useState("");
   const [readingVisitCount, setReadingVisitCount] = useState(0);
+  const [sankoToday, setSankoToday] = useState<{ today: number; tomorrow: number; late: number; first: { date: string; kind: string; label: string } | null } | null>(null);
   const [creativeRole, setCreativeRole] = useState<CreativeRoleProfile | null>(null);
   const [editingRoleMessage, setEditingRoleMessage] = useState(false);
   const [saveRoleMessage, setSaveRoleMessage] = useState(true);
@@ -186,6 +187,21 @@ export default function TodayPage() {
     void loadReadingVisits();
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadSanko() {
+      try {
+        const response = await fetch(`/api/dojo/sanko?list=today&date=${date}`, { cache: "no-store" });
+        const json = await readResponse<{ today: number; tomorrow: number; late: number; first: { date: string; kind: string; label: string } | null }>(response);
+        if (!cancelled) setSankoToday(json);
+      } catch {
+        // 日上三更是今天頁的輕量提醒；讀取失敗不應阻擋晨間、三件事或收光。
+      }
+    }
+    void loadSanko();
+    return () => { cancelled = true; };
+  }, [date]);
 
   async function writeDaily(next: DailyRecord) {
     const response = await fetch("/api/dojo/daily", {
@@ -579,6 +595,17 @@ export default function TodayPage() {
           <div><b>今天有 {readingVisitCount} 張洞察卡到期</b><small>回來看看：做了嗎，結果如何？</small></div>
           <TodayCalendarIcon name="i-arrow" />
         </Link>
+      )}
+
+      {sankoToday && sankoToday.today + sankoToday.tomorrow + sankoToday.late > 0 && (
+        <a className="reading-today-reminder" href="/liaojie/studio#sanko">
+          <TodayCalendarIcon name="i-sun" />
+          <div>
+            <b>日上三更：{[sankoToday.late > 0 && `前幾天還有 ${sankoToday.late} 篇`, sankoToday.today > 0 && `今天 ${sankoToday.today} 篇`, sankoToday.tomorrow > 0 && `明天 ${sankoToday.tomorrow} 篇`].filter(Boolean).join("、")}要完成</b>
+            {sankoToday.first && <small>最早的一篇：{fmtDateWD(sankoToday.first.date)} {sankoToday.first.kind} · {sankoToday.first.label}</small>}
+          </div>
+          <TodayCalendarIcon name="i-arrow" />
+        </a>
       )}
 
       {loading && <div className="empty">正在讀取今天…</div>}

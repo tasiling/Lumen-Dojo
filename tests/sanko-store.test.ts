@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { sankoService, SankoConflict, type JsonRow } from "../lib/dojo/sanko/service";
 import { SANKO_BATCH_PREFIX, SANKO_MAX_CHARS, SANKO_SETTINGS_TITLE } from "../lib/dojo/sanko/model";
-import { sankoSourceId, sankoText } from "../lib/dojo/sanko/sourceModel";
+import { sankoFeedbackSources, sankoSourceId, sankoText } from "../lib/dojo/sanko/sourceModel";
+import { dueSummary, entryStep, sankoDue } from "../lib/dojo/sanko/progress";
 import { LearningError } from "../lib/dojo/learningFoundation/model";
 
 /** stale：模擬 Notion 查詢還沒看到最新寫入（讀到的永遠是上一版）。 */
@@ -99,6 +100,38 @@ async function main() {
     assert.equal(sankoText(["  第一段 ", "", null, false, "第二段"]), "第一段\n\n第二段");
     assert.equal(sankoText(["一二三四五"], 3), "一二三…");
     console.log("PASS 素材編號與原文整理");
+  }
+  {
+    const seg = (ok: boolean) => ({ ai: "參考", mine: ok ? "我的話" : "", ok });
+    const morning = (n: number, extra: Record<string, unknown> = {}) => ({ id: `bt-d${n}-m`, kind: "morning", n, prompt: "題目" + n,
+      options: [{ key: "A" }, { key: "B" }], slots: { A: { card: "MP-01", segs: [seg(true)] }, B: { card: "MP-02", segs: [seg(false)] } }, ...extra });
+    assert.deepEqual(entryStep({ kind: "morning", prompt: "", options: [{ key: "A" }] }), { step: "plan", label: "待出題" });
+    assert.equal(entryStep({ kind: "morning", prompt: "題", options: [{ key: "A" }, { key: "B" }], slots: { A: { card: "x" } } }).label, "待抽牌 1／2");
+    assert.equal(entryStep({ kind: "morning", prompt: "題", options: [{ key: "A" }], slots: { A: { card: "x", segs: [] } } }).step, "read");
+    assert.equal(entryStep(morning(1)).label, "審稿 1／2 格");
+    assert.equal(entryStep(morning(1, { handedWork: "w" })).step, "ok");
+    assert.equal(entryStep({ kind: "daylight", prompt: "量表", scale: { bands: [{ label: "輕盈區" }] }, slots: { 輕盈區: { card: "x", segs: [seg(true)] } } }).label, "審稿 1／1 格");
+    const data = { id: "bt", name: "測試批", days: [1, 2, 3, 4].map((n) => ({ n, date: ["2026-11-20", "2026-11-30", "2026-12-01", "2026-12-02"][n - 1] })),
+      entries: { a: morning(1), b: morning(2), c: morning(3, { published: { at: 1 } }), d: morning(4),
+        t: { id: "bt-d4-t", kind: "third", n: 4, title: "" } } };
+    const due = sankoDue([{ data }, { data: { ...data, id: "gone" }, deletedAt: "2026-11-30" }], "2026-12-01");
+    assert.deepEqual(due.map((d) => d.date), ["2026-11-30", "2026-12-02"], "超過七天前、已發布、已刪除的批次、沒題目的第三更都不列");
+    assert.deepEqual(dueSummary(due, "2026-12-01"), { today: 0, tomorrow: 1, late: 1, first: due[0] });
+    console.log("PASS 每篇停在哪一步、今天與明天待完成");
+  }
+  {
+    const fb = sankoFeedbackSources([{ data: { id: "bt", days: [{ n: 2, date: "2026-11-24" }], entries: {
+      x: { id: "bt-d2-m", kind: "morning", n: 2, prompt: "哪一份期待，你可以放鬆一點？\n補充", feedback: { note: "  很多人選 B  ", at: "2026-11-25T01:00:00Z" } },
+      y: { id: "bt-d2-d", kind: "daylight", n: 2, prompt: "沒回看", feedback: null } } } },
+      { data: { id: "old", entries: { z: { id: "old-d1-m", kind: "morning", n: 1, feedback: { note: "刪掉的批次" } } } }, deletedAt: "2026-11-30" }]);
+    assert.equal(fb.length, 1);
+    assert.equal(fb[0].group, "發布回看");
+    assert.equal(fb[0].title, "11/24 晨光：哪一份期待，你可以放鬆一點？");
+    assert.equal(fb[0].date, "2026-11-25");
+    assert.match(fb[0].text, /讀者的回應：很多人選 B$/);
+    assert.match(fb[0].id, /^p-[0-9a-f]{8}$/);
+    assert.equal(sankoFeedbackSources([{ data: { id: "bt", entries: { x: { id: "bt-d2-m", feedback: { note: "a" } } } } }])[0].id, fb[0].id, "同一篇的編號固定");
+    console.log("PASS 發布回看變成找主軸的素材");
   }
 }
 main().catch((error) => { console.error(error); process.exit(1); });
