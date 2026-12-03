@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireLearningOwner } from "@/lib/dojo/learningFoundation/access";
 import { LearningError } from "@/lib/dojo/learningFoundation/model";
 import { SankoConflict } from "@/lib/dojo/sanko/service";
-import { readPhotoMode, sanko, sankoPhotos, writePhotoMode } from "@/lib/dojo/sanko/store";
+import { readPhotoMode, sanko, sankoPhotoBytes, sankoPhotos, writePhotoMode } from "@/lib/dojo/sanko/store";
 import { sankoSources } from "@/lib/dojo/sanko/sources";
 import { dueSummary, sankoDue } from "@/lib/dojo/sanko/progress";
 import { resolveToneGuide } from "@/lib/generate/sections";
@@ -20,7 +20,7 @@ function failure(error: unknown) {
 /**
  * 日上三更（聊解室工作室）。
  * GET：全部批次與設定；?list=sources 找主軸的素材；?list=voice 語氣指引；?list=today&date= 今天待完成的篇；
- *      ?photos=批次 那一批的抽牌照片。
+ *      ?photos=批次 那一批的抽牌照片；?photo=批次&block=照片 取回一張照片（給分享選單）。
  * PUT：保存一批（kind=batch）或設定（kind=settings），帶畫面讀到的版本號。
  * POST：action=photo-mode 開關 LINE 收牌模式。
  */
@@ -40,6 +40,11 @@ export async function GET(req: NextRequest) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new LearningError("日期格式不正確。");
       const due = sankoDue((await sanko.snapshot()).batches, date);
       return json({ ...dueSummary(due, date), due });
+    }
+    const photo = params.get("photo"), block = params.get("block");
+    if (photo && block) {
+      const file = await sankoPhotoBytes(photo, block);
+      return new NextResponse(file.bytes, { headers: { "Content-Type": file.type, "Cache-Control": "private, no-store" } });
     }
     const photos = params.get("photos");
     if (photos) return json({ photos: await sankoPhotos(photos) });

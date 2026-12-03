@@ -109,13 +109,19 @@ async function main() {
     assert.equal(entryStep({ kind: "morning", prompt: "題", options: [{ key: "A" }, { key: "B" }], slots: { A: { card: "x" } } }).label, "待抽牌 1／2");
     assert.equal(entryStep({ kind: "morning", prompt: "題", options: [{ key: "A" }], slots: { A: { card: "x", segs: [] } } }).step, "read");
     assert.equal(entryStep(morning(1)).label, "審稿 1／2 格");
-    assert.equal(entryStep(morning(1, { handedWork: "w" })).step, "ok");
+    assert.deepEqual(entryStep(morning(1, { handedWork: "w" })), { step: "publish", label: "已交出 · 待發布" }, "只交出、還沒安排的仍算待完成");
+    assert.equal(entryStep(morning(1, { handedWork: "w", release: { status: "準備中" } })).step, "publish");
+    assert.deepEqual(entryStep(morning(1, { handedWork: "w", release: { status: "已安排", date: "2026-12-04" } })), { step: "ok", label: "已安排" });
+    assert.equal(entryStep({ kind: "third", title: "題", status: "final", handedWork: "w", release: { status: "已發表" } }).step, "ok");
+    assert.equal(entryStep({ kind: "third", title: "題", status: "final", handedWork: "w" }).step, "publish");
     assert.equal(entryStep({ kind: "daylight", prompt: "量表", scale: { bands: [{ label: "輕盈區" }] }, slots: { 輕盈區: { card: "x", segs: [seg(true)] } } }).label, "審稿 1／1 格");
     const data = { id: "bt", name: "測試批", days: [1, 2, 3, 4].map((n) => ({ n, date: ["2026-11-20", "2026-11-30", "2026-12-01", "2026-12-02"][n - 1] })),
       entries: { a: morning(1), b: morning(2), c: morning(3, { published: { at: 1 } }), d: morning(4),
         t: { id: "bt-d4-t", kind: "third", n: 4, title: "" } } };
     const due = sankoDue([{ data }, { data: { ...data, id: "gone" }, deletedAt: "2026-11-30" }], "2026-12-01");
     assert.deepEqual(due.map((d) => d.date), ["2026-11-30", "2026-12-02"], "超過七天前、已發布、已刪除的批次、沒題目的第三更都不列");
+    const handed = sankoDue([{ data: { ...data, entries: { b: morning(2, { handedWork: "w" }), d: morning(4, { handedWork: "w", release: { status: "已發表", date: "2026-12-02" } }) } } }], "2026-12-01");
+    assert.deepEqual(handed.map((d) => d.label), ["已交出 · 待發布"], "已交出但還沒發布的列出，已發表的不列");
     assert.deepEqual(dueSummary(due, "2026-12-01"), { today: 0, tomorrow: 1, late: 1, first: due[0] });
     console.log("PASS 每篇停在哪一步、今天與明天待完成");
   }
@@ -131,7 +137,12 @@ async function main() {
     assert.match(fb[0].text, /讀者的回應：很多人選 B$/);
     assert.match(fb[0].id, /^p-[0-9a-f]{8}$/);
     assert.equal(sankoFeedbackSources([{ data: { id: "bt", entries: { x: { id: "bt-d2-m", feedback: { note: "a" } } } } }])[0].id, fb[0].id, "同一篇的編號固定");
-    console.log("PASS 發布回看變成找主軸的素材");
+    const rel = sankoFeedbackSources([{ data: { id: "bt", days: [{ n: 3, date: "2026-11-25" }], entries: {
+      x: { id: "bt-d3-d", kind: "daylight", n: 3, prompt: "日光題", release: { date: "2026-11-26", responses: [{ channel: "Threads", text: "有三則留言說很準" }, { channel: "IG", text: "  " }] } } } } }]);
+    assert.equal(rel.length, 1);
+    assert.equal(rel[0].date, "2026-11-26");
+    assert.match(rel[0].text, /讀者的回應：Threads：有三則留言說很準$/);
+    console.log("PASS 發布回看變成找主軸的素材（發布稿的交流回看與先前的回看）");
   }
 }
 main().catch((error) => { console.error(error); process.exit(1); });

@@ -23,7 +23,7 @@ const skPhotoState={};
 function skLoadPhotos(b){
   const st=skPhotoState[b.id]||(skPhotoState[b.id]={list:[],loaded:false,loading:false,error:''});
   if(st.loading)return;st.loading=true;st.error='';
-  skApi('GET',null,'?photos='+encodeURIComponent(b.id)).then(v=>{st.list=v.photos||[];st.loaded=true;if(b.photos!==st.list.length){b.photos=st.list.length;skPersist()}})
+  skApi('GET',null,'?photos='+encodeURIComponent(b.id)).then(v=>{st.list=v.photos||[];st.loaded=true;st.files=null;if(b.photos!==st.list.length){b.photos=st.list.length;skPersist()}if(skCanShareFiles())skPrepareShare(b)})
     .catch(e=>{st.error=e.message}).finally(()=>{st.loading=false;if(args?.[0]===b.id)render()});
 }
 function skPhotoPanel(b){
@@ -36,10 +36,23 @@ function skPhotoPanel(b){
     (st?.error?'<p class="alert">照片沒有讀到：'+esc(st.error)+'</p>':'')+
     (list.length?'<div class="sanko-photos">'+list.map((p,i)=>p.url?'<a href="'+esc(p.url)+'" target="_blank" rel="noopener" aria-label="照片 '+(i+1)+'"><img src="'+esc(p.url)+'" alt="抽牌照片 '+(i+1)+'" loading="lazy"></a>':'<figure><span aria-hidden="true">'+icon('image')+'</span><figcaption>照片 '+(i+1)+'</figcaption></figure>').join('')+'</div>':
       '<p>'+(!st||st.loading?'正在讀取照片…':'這一批還沒有照片。')+'</p>')+
+    (list.length&&skCanShareFiles()?'<div class="actions">'+(st.files?btn('把照片和辨牌指令分享給 GPT','sankoSharePhotos',[],'primary'):'<p class="statusline">'+(st.shareError?'照片沒有準備好：'+esc(st.shareError):'正在準備分享用的照片…')+'</p>')+'</div>'+tip('會先複製下面的辨牌指令，再開啟分享選單；選 ChatGPT 後，在對話框貼上指令就好。'):list.length?tip('這台裝置不支援直接分享照片：請點開照片長按儲存，再和辨牌指令一起給 GPT。'):'')+
     '<div class="actions">'+(mine?btn('結束收牌','sankoPhotoMode',[''],'light'):btn('讓 LINE 收進這一批（30 分鐘）','sankoPhotoMode',[b.id],'light'))+btn('重新整理照片','sankoPhotosReload',[],'link')+'</div>');
 }
 
+/* 分享：照片經網站取回後交給手機的分享選單（iPhone 要在點按當下呼叫，所以先準備好檔案） */
+const skCanShareFiles=()=>{try{return !!navigator.canShare&&navigator.canShare({files:[new File(['x'],'x.jpg',{type:'image/jpeg'})]})}catch{return false}};
+async function skPrepareShare(b){
+  const st=skPhotoState[b.id];if(!st||st.preparing)return;st.preparing=true;st.shareError='';
+  try{st.files=await Promise.all(st.list.map(async(p,i)=>{const r=await fetch(SK_API+'?photo='+encodeURIComponent(b.id)+'&block='+encodeURIComponent(p.id),{credentials:'same-origin',cache:'no-store'});
+    if(!r.ok)throw new Error('第 '+(i+1)+' 張讀取失敗');const blob=await r.blob();return new File([blob],'抽牌-'+(i+1)+'.'+((blob.type.split('/')[1]||'jpg').replace('jpeg','jpg')),{type:blob.type||'image/jpeg'})}))}
+  catch(e){st.files=null;st.shareError=e.message}
+  finally{st.preparing=false;if(args?.[0]===b.id)render()}
+}
 Object.assign(handlers,{
+  sankoSharePhotos:()=>{const b=skCur(),st=skPhotoState[b.id];if(!st?.files)return;const text=skDrawPrompt(b);
+    copyText(text);
+    navigator.share({files:st.files,text}).catch(e=>{if(e?.name!=='AbortError')toast('沒有開啟分享：'+e.message)})},
   sankoSourcesReload:()=>{skLoadSources(true);render()},
   sankoPhotosReload:()=>{const b=skCur();skLoadPhotos(b);render()},
   sankoPhotoMode:async id=>{const b=skCur();
@@ -85,7 +98,7 @@ function skDueItems(){
     if(d.date<from||d.date>to)continue;
     for(const e of Object.values(b.entries)){
       if(e.n!==d.n||e.published||(e.kind==='third'&&!(e.title||'').trim()))continue;
-      const s=skEntryState(b,e);if(s.code==='ok')continue;
+      const s=skEntryState(b,e);if(s.code==='ok'&&!s.pending)continue;
       out.push({b,e,date:d.date,label:s.label});
     }
   }
@@ -100,19 +113,33 @@ function skTodayPanel(){
     x.e.kind==='third'?'pen':x.e.kind==='morning'?'sun':'image','go',['sanko/'+x.b.id+'/e/'+x.e.id]);
   const group=(label,list)=>list.length?'<h3>'+label+'（'+list.length+'）</h3>'+list.map(line).join(''):'';
   const late=items.filter(x=>x.date<today);
-  return panel('今天與明天',tip('今天、明天要發的篇，以及前七天還沒完成的篇。點一下直接進到那一篇。')+
+  return panel('今天與明天',tip('今天、明天要發的篇，以及前七天還沒完成的篇。交出後要在發布稿標記「已安排」或「已發表」才算完成。')+
     group('今天 '+skMD(today),items.filter(x=>x.date===today))+group('明天 '+skMD(tomorrow),items.filter(x=>x.date===tomorrow))+
     (late.length?more('前幾天還沒完成（'+late.length+'）',late.map(line).join('')):''));
 }
 
-/* ---------- 發布回看：記下讀者的回應，下一批找主軸時會出現在素材裡 ---------- */
-function skFeedbackPanel(b,e){
-  if(!e.published&&!e.handedWork)return '';
-  return panel('發布回看',tip('發布之後，記下讀者的留言、哪一個選項最多人選、哪裡反應特別好或特別冷。下一批找主軸時，這些會出現在「發布回看」素材裡。')+
-    '<label class="field">讀者的回應<textarea id="skFeedback">'+esc(e.feedback?.note||'')+'</textarea></label>'+
-    (e.feedback?.at?'<p class="statusline">上次記下：'+esc(new Date(e.feedback.at).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))+'</p>':'')+
-    '<div class="actions">'+btn('保存回看','sankoFeedback',[e.id],'light')+'</div>');
+/* ---------- 發布狀態：發布作品裡的日期、連結與交流回看接回日上三更 ---------- */
+/* 把每篇的發布狀態摘要寫進這一批（存 Notion），首頁提醒與「發布回看」素材才讀得到 */
+function skSyncReleases(){
+  if(!sankoStore.loaded)return false;let changed=false;
+  for(const b of sankoStore.batches)for(const e of Object.values(b.entries)){
+    if(!e.handedWork)continue;const r=skReleaseOf(e);
+    if(JSON.stringify(r)!==JSON.stringify(e.release||null)){e.release=r;changed=true}
+  }
+  if(changed)skPersist();return changed;
 }
-Object.assign(handlers,{
-  sankoFeedback:id=>{const b=skCur(),e=b.entries[id],t=val('skFeedback');e.feedback=t?{note:t,at:new Date().toISOString()}:null;skPersist();render();toast(t?'已保存，下一批找主軸時會出現在素材裡':'已清除這篇的回看')},
-});
+let skReleaseTimer=0;
+function skQueueReleaseSync(){clearTimeout(skReleaseTimer);skReleaseTimer=setTimeout(()=>{if(sankoStore.loaded)skSyncReleases();else if(typeof skStartLoad==='function')skStartLoad()},600)}
+/* 發布稿的操作或欄位修改後同步；日上三更還沒讀進來時先讀，讀完會自動同步 */
+for(const k of ['saveRelease','scheduled','published']){const orig=handlers[k];if(orig)handlers[k]=(...a)=>{const r=orig(...a);skQueueReleaseSync();return r}}
+document.addEventListener('change',ev=>{if(ev.target?.dataset?.r)skQueueReleaseSync()});
+
+function skReleasePanel(b,e){
+  const legacy=e.feedback?.note?'<p class="statusline">先前記下的回看：'+esc(e.feedback.note)+'</p>':'';
+  if(!e.handedWork)return legacy?panel('發布回看',legacy):'';
+  const list=(state.pubs||[]).filter(r=>r.work===e.handedWork);
+  return panel('發布與回看',tip('實際發布的日期、連結和交流回看都記在發布稿裡。標記「已安排」或「已發表」後，這一篇就算完成；交流回看會成為下一批找主軸時的「發布回看」素材。')+
+    (list.length?list.map(r=>row(r.channel+'｜'+r.status,[r.status==='已發表'&&r.released?'發布於 '+skMD(r.released):r.schedule?'安排在 '+skMD(r.schedule):'還沒安排日期',r.response?.trim()?'已記交流回看':'還沒記交流回看'].join(' · '),'send','go',['release/'+r.id])).join(''):
+      '<p>還沒選擇發布的平台。</p><div class="actions">'+btn('到發布作品選擇平台','go',['publish'],'light')+'</div>')+legacy);
+}
+

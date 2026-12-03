@@ -42,6 +42,17 @@ export async function sankoPhotos(batchId: unknown): Promise<SankoPhoto[]> {
   return photos;
 }
 
+/** 取回一批裡的一張照片（給手機分享選單用；Notion 的暫時網址不能跨站讀取）。只接受這一批頁面底下的圖片。 */
+export async function sankoPhotoBytes(batchId: unknown, blockId: string) {
+  const photo = (await sankoPhotos(batchId)).find((p) => p.id === blockId);
+  if (!photo?.url) throw new LearningError("找不到這張照片。", 404);
+  const res = await fetch(photo.url);
+  if (!res.ok) throw new LearningError("照片暫時讀不到，請重新整理後再試。", 502);
+  const type = res.headers.get("content-type") ?? "image/jpeg";
+  if (!type.startsWith("image/")) throw new LearningError("這不是圖片。", 415);
+  return { bytes: await res.arrayBuffer(), type };
+}
+
 /** 把一張 LINE 收到的照片附到那一批的 Notion 頁面。 */
 export async function addSankoPhoto(batchId: string, file: { bytes: Buffer; mimeType: string; filename: string }) {
   if (!file.mimeType.startsWith("image/")) throw new LearningError("LINE 傳入的檔案不是圖片");

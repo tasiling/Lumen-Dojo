@@ -8,17 +8,26 @@ type Entry = {
   id?: string; kind?: string; n?: number; prompt?: string; title?: string; status?: string; method?: string;
   options?: { key: string }[]; scale?: { bands?: { label: string }[] } | null; slots?: Record<string, Slot>;
   handedWork?: string; published?: unknown;
+  release?: { status?: string; date?: string } | null;
 };
 type Day = { n?: number; date?: string };
 type BatchData = { id?: string; name?: string; days?: Day[]; entries?: Record<string, Entry> };
 
-export type SankoStep = "plan" | "draw" | "read" | "review" | "ok" | "wait";
+export type SankoStep = "plan" | "draw" | "read" | "review" | "publish" | "ok" | "wait";
 export type SankoDue = { batchId: string; batchName: string; entryId: string; date: string; kind: string; step: SankoStep; label: string };
 const TIER: Record<string, string> = { morning: "晨光", daylight: "日光", third: "第三更" };
 
+/** 交出後要在發布稿標記「已安排」或「已發表」才算完成。 */
+function handedStep(e: Entry): { step: SankoStep; label: string } {
+  const status = e.release?.status ?? "";
+  if (status === "已發表" || status === "已安排") return { step: "ok", label: status };
+  return { step: "publish", label: "已交出 · 待發布" };
+}
+
 export function entryStep(e: Entry): { step: SankoStep; label: string } {
   if (e.kind === "third") {
-    if (e.status === "final" || e.handedWork) return { step: "ok", label: "定稿" };
+    if (e.handedWork) return handedStep(e);
+    if (e.status === "final") return { step: "ok", label: "定稿" };
     return { step: "wait", label: e.title ? "第三更進行中" : "尚未定題" };
   }
   const keys = e.scale ? (e.scale.bands ?? []).map((b) => b.label) : (e.options ?? []).map((o) => o.key);
@@ -28,7 +37,7 @@ export function entryStep(e: Entry): { step: SankoStep; label: string } {
   if (cards < keys.length) return { step: "draw", label: `待抽牌 ${cards}／${keys.length}` };
   const ai = keys.filter((k) => (slot(k).segs ?? []).some((s) => s.ai)).length;
   if (ai < keys.length) return { step: "read", label: `待解析 ${ai}／${keys.length}` };
-  if (e.handedWork) return { step: "ok", label: "已交給發布" };
+  if (e.handedWork) return handedStep(e);
   const done = keys.filter((k) => { const segs = slot(k).segs ?? []; return segs.length > 0 && segs.every((s) => s.ok && s.mine?.trim()); }).length;
   return { step: "review", label: `審稿 ${done}／${keys.length} 格` };
 }

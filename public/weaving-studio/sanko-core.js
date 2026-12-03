@@ -55,6 +55,7 @@ async function skLoadServer(){
   /* 第一次使用：建立交接包的回歸週（11/23–11/29 真實題目），之後不再自動建立 */
   if(!skSync.seeded&&!sankoStore.batches.length&&!sankoStore.trash.length){sankoStore.batches.push(skUpgrade(skFromReturnWeek(SANKO_RETURN_WEEK)));skEnsureOpeningWork()}
   skSync.seeded=true;sankoStore.loaded=true;
+  if(typeof skSyncReleases==='function')skSyncReleases();
   if(sankoStore.batches.some(b=>skSync.saved[b.id]!==skBatchJson(b))||skSettingsJson()!==skSync.settingsSaved)skPersist();
 }
 /* 每次修改都呼叫：稍等一下再把有變動的批次存進 Notion */
@@ -145,8 +146,23 @@ const skSlotName=(e,k)=>(e.kind==='morning'?'晨光':'日光')+(e.scale?' '+k:k)
 function skValid(b,n){return (SANKO_DECKS[b.deck]||[]).includes(n)}
 
 /* 每一篇目前到哪一步 */
+/* 交給發布作品之後，照發布稿的狀態顯示：已發表或已安排才算完成；只交出、還沒安排的是「待發布」 */
+const SK_PUB_RANK={'已發表':3,'已安排':2,'準備中':1};
+function skReleaseOf(e){
+  if(!e.handedWork)return null;
+  const list=(state.pubs||[]).filter(r=>r.work===e.handedWork);
+  if(!list.length)return {status:'',date:'',channels:[],links:[],responses:[]};
+  const best=list.reduce((a,r)=>(SK_PUB_RANK[r.status]||0)>(SK_PUB_RANK[a.status]||0)?r:a,list[0]);
+  return {status:best.status,date:best.status==='已發表'?best.released:best.schedule||'',channels:list.map(r=>r.channel),
+    links:list.filter(r=>r.link).map(r=>({channel:r.channel,url:r.link})),responses:list.filter(r=>(r.response||'').trim()).map(r=>({channel:r.channel,text:r.response.trim()}))};
+}
+function skHandedState(e){
+  const r=e.release||skReleaseOf(e);
+  if(r&&(r.status==='已發表'||r.status==='已安排'))return {code:'ok',label:r.status+(r.date?' '+skMD(r.date):'')+(r.channels.length?' · '+r.channels.join('、'):'')};
+  return {code:'ok',pending:true,label:'已交出 · 待發布'+(r&&r.channels.length?'（'+r.channels.join('、')+' 準備中）':'')};
+}
 function skEntryState(b,e){
-  if(e.kind==='third'){const w=e.workId&&findW(e.workId);return {code:e.status==='final'?'ok':'wait',label:(SK_THIRD_STATUS[e.status]||e.status)+(w?' · 已連正文':'')}}
+  if(e.kind==='third'){const w=e.workId&&findW(e.workId);if(e.handedWork)return skHandedState(e);return {code:e.status==='final'?'ok':'wait',label:(SK_THIRD_STATUS[e.status]||e.status)+(w?' · 已連正文':'')}}
   const keys=skSlotKeys(e);
   if(!e.prompt.trim()||(!e.scale&&!keys.length))return {code:'plan',label:'待出題'};
   const cards=keys.filter(k=>e.slots[k].card).length;
@@ -154,7 +170,7 @@ function skEntryState(b,e){
   const ai=keys.filter(k=>e.slots[k].segs.some(s=>s.ai)).length;
   if(ai<keys.length)return {code:'read',label:'待解析 '+ai+'／'+keys.length};
   const done=keys.filter(k=>e.slots[k].segs.length&&e.slots[k].segs.every(s=>s.ok&&s.mine.trim())).length;
-  if(e.handedWork)return {code:'ok',label:'已交給發布'+(e.published?' · 已預覽發布':'')};
+  if(e.handedWork)return skHandedState(e);
   return {code:'review',label:'審稿 '+done+'／'+keys.length+' 格'};
 }
 const SK_STEPS=[['theme','主軸'],['plan','出題'],['draw','抽牌'],['read','解析'],['review','審稿'],['publish','發布']];

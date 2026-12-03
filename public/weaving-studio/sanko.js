@@ -4,6 +4,7 @@
 let skLoading=null,skLoadError='';
 function skStartLoad(){if(skLoading)return;skLoading=skLoadServer().catch(e=>{skLoadError=e.message||'讀取失敗'}).finally(()=>{skLoading=null;render()})}
 function sankoPage(args){
+  if(sankoStore.loaded)skSyncReleases();
   if(!sankoStore.loaded){if(!skLoadError)skStartLoad();return page('日上三更',skLoadError?'沒有讀到 Notion 的資料：'+skLoadError:'正在從 Notion 讀取日上三更…',skLoadError?btn('再試一次','sankoReload',[],'primary'):'','liao','聊解室')}
   const [id,view,key]=args;
   if(!id)return sankoHome();
@@ -93,7 +94,7 @@ function skEntryPage(b,e){
   const hand=panel('交出',(e.handedWork?'<p>已交給聊解室「發布作品」。</p><div class="actions">'+btn('前往發布作品','go',['publish'],'light')+'</div>':
       allDone?tip('每一格都用自己的話審完了，可以交給發布作品，也可以先發布到讀者預覽。')+skHandCount(b,e)+'<div class="actions">'+btn('交給發布作品','sankoHand',[e.id],'primary')+'</div>':'<p class="statusline">每一格都審完後才能交出。</p>')+
     '<div class="actions">'+btn(e.published?'用目前的審稿更新讀者預覽':'放進讀者預覽','sankoPublish',[e.id],'light')+(e.published?btn('撤下','sankoUnpublish',[e.id],'link'):'')+btn('看讀者會看到的樣子','go',['sanko/'+b.id+'/reader/'+e.n],'link')+'</div>');
-  return page(skTierName(e.kind)+'｜'+(e.prompt||'待出題'),'',head+q+panel(e.scale?'三個分區的解析與審稿':'每一格的牌、解析與審稿',tip('成稿只用「用我自己的話」；AI 參考不會出現在讀者那邊。')+'<div class="production-list">'+slots+'</div>')+assist+hand+skFeedbackPanel(b,e),'sanko/'+b.id,'週表');
+  return page(skTierName(e.kind)+'｜'+(e.prompt||'待出題'),'',head+q+panel(e.scale?'三個分區的解析與審稿':'每一格的牌、解析與審稿',tip('成稿只用「用我自己的話」；AI 參考不會出現在讀者那邊。')+'<div class="production-list">'+slots+'</div>')+assist+hand+skReleasePanel(b,e),'sanko/'+b.id,'週表');
 }
 
 /* ---------- 第三更 ---------- */
@@ -112,7 +113,7 @@ function skThirdPage(b,e){
     (iv.turns.length?more('訪談紀錄（'+iv.turns.length+'）',iv.turns.map(t=>'<div class="entry"><small>'+esc(t.who)+' · '+esc(t.kind)+'</small><pre>'+esc(t.text)+'</pre></div>').join('')):'')+
     skPacket('訪談協作包','skInterviewPrompt',skInterviewPrompt(b,e),'複製訪談協作包'));
   h+=panel('交出與預覽',(e.handedWork?'<p>已交給聊解室「發布作品」。</p>':'')+'<div class="actions">'+(w&&!e.handedWork?btn('把正文交給發布作品','sankoHandThird',[e.id],'light'):'')+(w?btn(e.published?'更新讀者預覽':'放進讀者預覽','sankoPublish',[e.id],'light'):'')+(e.published?btn('撤下','sankoUnpublish',[e.id],'link'):'')+'</div>');
-  h+=skFeedbackPanel(b,e);
+  h+=skReleasePanel(b,e);
   return page('第三更｜'+(e.title||'尚未定題'),'',head+h,'sanko/'+b.id,'週表');
 }
 function skInterviewPrompt(b,e){
