@@ -21,6 +21,12 @@ export const muscleCards = muscleService({
     await archiveJsonRecordById(id, prefix);
   },
   exclusive: withLearningWriteLock,
+  // 生詞送進語境修習室：沿用行光剪藏的連線設定（正式站的環境變數）。
+  contextRoom: {
+    base: process.env.CONTEXT_ROOM_INTEGRATION_URL?.trim() || process.env.CONTEXT_ROOM_URL?.trim() || "https://lumen-context-room-production-4a2c.up.railway.app",
+    secret: process.env.LUMEN_CONTEXT_ROOM_SYNC_SECRET?.trim() ?? "",
+    fetch: (input, init) => fetch(input, init),
+  },
   // 圖片紀錄的頁面內文第一個圖片區塊；Notion 給的檔案網址有時效，所以每次現取、不存。
   imageUrl: async (pageId) => {
     const children = await withNotionRateLimit(() => notion().blocks.children.list({ block_id: pageId, page_size: 10 }));

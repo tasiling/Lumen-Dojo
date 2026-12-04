@@ -121,3 +121,41 @@
 .dojo .muscle-import-step>*,.dojo .muscle-import-summary>*,.dojo .muscle-import-check>*{min-width:0;max-width:100%}
 .dojo .muscle-import-table{max-width:100%}
 .dojo .muscle-import-report{overflow-wrap:anywhere}
+/* 肌肉卡改版：三層切換、速覽框、標籤在上、補充與提醒（只改排法，文字不動） */
+.dojo .muscle-layer-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:4px;border-radius:14px;background:var(--practice-tint)}
+.dojo .muscle-layer-tabs button{min-height:44px;border:0;border-radius:10px;background:transparent;color:#345366;font-size:16px;font-weight:600}
+.dojo .muscle-layer-tabs [aria-selected=true]{background:white;color:#18384d;box-shadow:0 1px 4px #214b3d1f}
+.dojo .muscle-card>.muscle-layer[role=tabpanel]{border-top:0;padding-top:0}
+.dojo .md-block ul.md-top{padding-left:20px}
+.dojo .md-top>li.md-labeled{list-style:none;margin-left:-20px}
+.dojo .md-item-label{display:block;font-size:13px;font-weight:650;color:#397365;letter-spacing:.02em}
+.dojo .md-item-body{margin:0}
+.dojo .md-block ul.md-sub{padding-left:18px;margin:2px 0 4px}
+.dojo .md-top>li.md-images-slot{list-style:none;margin-left:-20px}
+.dojo .md-top>li.md-images-slot:empty{display:none}
+.dojo .md-facts{margin:0 0 10px;padding:4px 14px;border-radius:14px;background:var(--practice-tint);border:1px solid #c9e8de}
+.dojo .md-facts ul.md-top{padding-left:0;margin:0}
+.dojo .md-facts .md-top>li{margin:0;padding:8px 0;border-bottom:1px solid #c9e8de}
+.dojo .md-facts .md-top>li:last-child{border-bottom:0}
+.dojo .md-facts .md-top>li.md-labeled{margin-left:0}
+.dojo .muscle-supplements{border:1px solid #dfeae6;border-radius:12px;background:#fbfdfc;padding:0 12px;margin:12px 0 4px}
+.dojo .muscle-supplements>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:650;color:#18384d}
+.dojo .muscle-supplements[open]{padding-bottom:10px}
+.dojo .muscle-english{display:grid;gap:10px;margin:12px 0;padding:14px;border:1px solid #dfeae6;border-radius:14px;background:#fbfdfc;min-width:0}
+.dojo .muscle-english h4{margin:0;font-size:16px}
+.dojo .muscle-english-list{margin:4px 0 8px;padding-left:20px;display:grid;gap:6px}
+.dojo .muscle-english-list li{display:grid;gap:2px;overflow-wrap:anywhere}
+.dojo .muscle-english-list small,.dojo .muscle-english-vocab small{color:#637286;font-size:13px}
+.dojo .muscle-english-vocab ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.dojo .muscle-english-vocab li{display:grid;gap:2px;padding:8px 10px;border-radius:10px;background:#f4f9f7;overflow-wrap:anywhere}
+.dojo .muscle-english-vocab label{display:flex;align-items:center;gap:8px;min-height:32px}
+.dojo .muscle-english-target{display:grid;gap:6px;padding:10px 12px;border-radius:10px;background:var(--practice-tint)}
+.dojo .muscle-english-target p{margin:0}
+.dojo .muscle-english-practice{display:grid;gap:4px}
+@media(max-width:720px){
+  .dojo .md-block ul.md-top{padding-left:0;list-style:none}
+  .dojo .md-top>li{margin:0;padding:10px 0;border-bottom:1px solid #e3eeea}
+  .dojo .md-top>li:last-child{border-bottom:0}
+  .dojo .md-top>li.md-labeled,.dojo .md-top>li.md-images-slot{margin-left:0}
+  .dojo .md-block ul.md-sub{padding-left:14px}
+}
