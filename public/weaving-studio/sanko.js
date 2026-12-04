@@ -8,6 +8,7 @@ function sankoPage(args){
   if(!sankoStore.loaded){if(!skLoadError)skStartLoad();return page('日上三更',skLoadError?'沒有讀到 Notion 的資料：'+skLoadError:'正在從 Notion 讀取日上三更…',skLoadError?btn('再試一次','sankoReload',[],'primary'):'','liao','聊解室')}
   const [id,view,key]=args;
   if(!id)return sankoHome();
+  if(id==='templates')return skTemplatesPage();
   const b=skFind(id);
   if(!b)return page('找不到這一批','可能已經刪除。',btn('回日上三更','go',['sanko'],'primary'),'sanko','日上三更');
   if(view==='e'){const e=b.entries[key];if(!e)return page('找不到這一篇','',btn('回週表','go',['sanko/'+b.id],'primary'),'sanko/'+b.id,'週表');return e.kind==='third'?skThirdPage(b,e):skEntryPage(b,e)}
@@ -32,7 +33,7 @@ function sankoHome(){
   const rows=sankoStore.batches.map(b=>row(skTitle(b),(b.theme?'主軸 · '+b.theme:'尚未定主軸')+' · 目前在「'+SK_STEPS.find(s=>s[0]===skStepOf(b))[1]+'」 · '+SK_TIERS.filter(([t])=>skTierOn(b,t)).map(x=>x[1]).join('／')+(skTierOn(b,'morning')?' · 晨光 '+b.config.morningCount+' 選':''),'sun','go',['sanko/'+b.id])).join('');
   const f=sankoStore.form||(sankoStore.form={start:skAdd(new Date(Date.now()+864e5).toISOString().slice(0,10),0),days:7,tiers:{morning:true,daylight:true,third:false},morningCount:3,methods:SK_DAYLIGHT_IDS.filter(x=>x!=='qianshi'),avoidRepeat:true});
   return page('日上三更','先定主軸，再一次出題、抽牌、解析，最後逐格用自己的話審稿。',
-    skTodayPanel()+panel('批次',rows)+
+    skTodayPanel()+panel('批次',rows)+panel('產圖',row('版型說明','GPT 產圖時依照的各方法版型，可以自己修改','image','go',['sanko/templates']))+
     panel('建立新的一批',
       '<label class="field">起始日期<input type="date" id="skStart" value="'+esc(f.start)+'"></label>'+
       '<div class="field">天數<div class="chips">'+[3,7,14,21,30].map(n=>choiceButton(n+' 天','sankoForm',['days',n],f.days===n)).join('')+'</div></div>'+
@@ -94,7 +95,7 @@ function skEntryPage(b,e){
   const hand=panel('交出',(e.handedWork?'<p>已交給聊解室「發布作品」。</p><div class="actions">'+btn('前往發布作品','go',['publish'],'light')+'</div>':
       allDone?tip('每一格都用自己的話審完了，可以交給發布作品，也可以先發布到讀者預覽。')+skHandCount(b,e)+'<div class="actions">'+btn('交給發布作品','sankoHand',[e.id],'primary')+'</div>':'<p class="statusline">每一格都審完後才能交出。</p>')+
     '<div class="actions">'+btn(e.published?'用目前的審稿更新讀者預覽':'放進讀者預覽','sankoPublish',[e.id],'light')+(e.published?btn('撤下','sankoUnpublish',[e.id],'link'):'')+btn('看讀者會看到的樣子','go',['sanko/'+b.id+'/reader/'+e.n],'link')+'</div>');
-  return page(skTierName(e.kind)+'｜'+(e.prompt||'待出題'),'',head+q+panel(e.scale?'三個分區的解析與審稿':'每一格的牌、解析與審稿',tip('成稿只用「用我自己的話」；AI 參考不會出現在讀者那邊。')+'<div class="production-list">'+slots+'</div>')+assist+hand+skReleasePanel(b,e),'sanko/'+b.id,'週表');
+  return page(skTierName(e.kind)+'｜'+(e.prompt||'待出題'),'',head+q+skOptionArtPanel(b,e)+panel(e.scale?'三個分區的解析與審稿':'每一格的牌、解析與審稿',tip('成稿只用「用我自己的話」；AI 參考不會出現在讀者那邊。')+'<div class="production-list">'+slots+'</div>')+assist+skArtPanel(b,e,allDone)+hand+skReleasePanel(b,e),'sanko/'+b.id,'週表');
 }
 
 /* ---------- 第三更 ---------- */
