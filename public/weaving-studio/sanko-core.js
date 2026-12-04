@@ -43,14 +43,14 @@ async function skApi(method,body,query=''){
 /* 舊資料補上每一天的日期與已刪除的天 */
 function skUpgrade(b){b.trashDays=b.trashDays||[];b.preview=b.preview||{};b.scope=b.scope||{};for(const d of b.days)if(!d.date)d.date=d.plannedDate&&b.kind==='fixture'?d.plannedDate:skAddRaw(b.start,d.n-1);return b}
 const skBatchJson=b=>JSON.stringify(b);
-const skSettingsJson=()=>JSON.stringify({seeded:skSync.seeded,themePool:sankoStore.themePool||[]});
+const skSettingsJson=()=>JSON.stringify({seeded:skSync.seeded,themePool:sankoStore.themePool||[],templates:sankoStore.templates||{}});
 async function skLoadServer(){
   const v=await skApi('GET');
   sankoStore.batches=[];sankoStore.trash=[];
   for(const r of v.batches||[]){const b=skUpgrade(r.data);skSync.rev[b.id]=r.revision;
     if(r.deletedAt){sankoStore.trash.push({batch:b,at:Date.parse(r.deletedAt)||Date.now()});skSync.saved[b.id]='D'+skBatchJson(b)}
     else{sankoStore.batches.push(b);skSync.saved[b.id]=skBatchJson(b)}}
-  sankoStore.themePool=v.settings?.themePool||[];skSync.settingsRev=v.settings?.revision||0;skSync.seeded=!!v.settings?.seeded;skSync.settingsSaved=skSettingsJson();
+  sankoStore.themePool=v.settings?.themePool||[];sankoStore.templates=v.settings?.templates||{};skSync.settingsRev=v.settings?.revision||0;skSync.seeded=!!v.settings?.seeded;skSync.settingsSaved=skSettingsJson();
   skSync.photoMode=v.photoMode||null;
   /* 第一次使用：建立交接包的回歸週（11/23–11/29 真實題目），之後不再自動建立 */
   if(!skSync.seeded&&!sankoStore.batches.length&&!sankoStore.trash.length){sankoStore.batches.push(skUpgrade(skFromReturnWeek(SANKO_RETURN_WEEK)));skEnsureOpeningWork()}
@@ -84,7 +84,7 @@ async function skFlush(){
       try{const r=await skApi('PUT',{kind:'settings',revision:skSync.settingsRev,settings:JSON.parse(key)});skSync.settingsRev=r.settings.revision;skSync.settingsSaved=key}
       catch(e){if(e.status!==409||!e.current)throw e;const cur=e.current;skSync.settingsRev=cur.revision;
         const mine=sankoStore.themePool||[],seen=new Set((cur.themePool||[]).map(p=>p.theme));
-        sankoStore.themePool=[...(cur.themePool||[]),...mine.filter(p=>!seen.has(p.theme))];skSync.again=true}}
+        sankoStore.themePool=[...(cur.themePool||[]),...mine.filter(p=>!seen.has(p.theme))];sankoStore.templates={...(cur.templates||{}),...(sankoStore.templates||{})};skSync.again=true}}
     skSync.failed=false;
   }catch(e){if(!skSync.failed)toast('沒有存進 Notion：'+e.message+'。稍後會自動再試。');skSync.failed=true;skSync.again=true}
   finally{skSync.busy=false}

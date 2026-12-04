@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { sankoService, SankoConflict, type JsonRow } from "../lib/dojo/sanko/service";
-import { SANKO_BATCH_PREFIX, SANKO_MAX_CHARS, SANKO_SETTINGS_TITLE } from "../lib/dojo/sanko/model";
+import { SANKO_BATCH_PREFIX, SANKO_MAX_CHARS, SANKO_SETTINGS_TITLE, checkImageTarget, imageCaption, readCaption } from "../lib/dojo/sanko/model";
 import { sankoFeedbackSources, sankoSourceId, sankoText } from "../lib/dojo/sanko/sourceModel";
 import { dueSummary, entryStep, sankoDue } from "../lib/dojo/sanko/progress";
 import { LearningError } from "../lib/dojo/learningFoundation/model";
@@ -90,10 +90,24 @@ async function main() {
     assert.deepEqual(a.themePool, [{ theme: "測試候選", from: "回歸週" }]);
     assert.equal([...rows.values()][0].title, SANKO_SETTINGS_TITLE);
     await assert.rejects(s.saveSettings(0, { seeded: true, themePool: [] }), SankoConflict);
-    const b = await s.saveSettings(1, { seeded: true, themePool: [] });
-    assert.equal(b.revision, 2);
+    const t = await s.saveSettings(1, { seeded: true, themePool: [], templates: { zhuse: "燭色漸行計：一支橫躺的蠟燭", "Bad Key": "x", bianli: "  " } });
+    assert.deepEqual(t.templates, { zhuse: "燭色漸行計：一支橫躺的蠟燭" }, "只收方法編號與非空白的版型說明");
+    const b = await s.saveSettings(2, { seeded: true, themePool: [], templates: t.templates });
+    assert.equal(b.revision, 3);
     assert.equal((await s.snapshot()).settings.seeded, true);
+    assert.equal((await s.snapshot()).settings.templates.zhuse, "燭色漸行計：一支橫躺的蠟燭");
     console.log("PASS 候選池與設定");
+  }
+  {
+    assert.deepEqual(readCaption(imageCaption("option", "rw1123-d1-m", "A")), { kind: "option", entryId: "rw1123-d1-m", slot: "A" });
+    assert.deepEqual(readCaption(imageCaption("art", "rw1123-d3-d", "2")), { kind: "art", entryId: "rw1123-d3-d", slot: "2" });
+    assert.equal(readCaption("日上三更抽牌照片").kind, "card");
+    assert.equal(readCaption("").kind, "card", "沒有說明的舊照片當作抽牌照片");
+    assert.deepEqual(checkImageTarget("art", "rw1123-d3-d", "輕盈區"), { kind: "art", entryId: "rw1123-d3-d", slot: "輕盈區" });
+    assert.throws(() => checkImageTarget("card", "rw1123-d3-d", "1"), LearningError);
+    assert.throws(() => checkImageTarget("art", "../x", "1"), LearningError);
+    assert.throws(() => checkImageTarget("art", "rw1123-d3-d", "a b"), LearningError);
+    console.log("PASS 圖片說明區分抽牌照片、選項圖與成品圖");
   }
   {
     assert.equal(sankoSourceId("f", "8507f8dc-1234-5678-9abc-def012345678"), "f-8507f8dc");

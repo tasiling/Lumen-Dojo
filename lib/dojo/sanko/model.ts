@@ -29,6 +29,8 @@ export type SankoSettings = {
   updatedAt: string;
   seeded: boolean;
   themePool: SankoPoolItem[];
+  /** 各方法的版型說明（產圖指令會整段帶給 GPT），鍵是方法編號，例如 bianli、zhuse。 */
+  templates: Record<string, string>;
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -77,6 +79,13 @@ function poolItems(value: unknown): SankoPoolItem[] {
     : []).slice(0, 200);
 }
 
+function templateMap(value: unknown): Record<string, string> {
+  if (!isObject(value)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(value)) if (/^[a-z_]{2,20}$/.test(k) && typeof v === "string" && v.trim()) out[k] = v.slice(0, 6000);
+  return out;
+}
+
 export function normalizeSettings(value: unknown): SankoSettings {
   const v = isObject(value) ? value : {};
   return {
@@ -86,10 +95,29 @@ export function normalizeSettings(value: unknown): SankoSettings {
     updatedAt: typeof v.updatedAt === "string" ? v.updatedAt : "",
     seeded: v.seeded === true,
     themePool: poolItems(v.themePool),
+    templates: templateMap(v.templates),
   };
 }
 
-export function settingsInput(value: unknown): Pick<SankoSettings, "seeded" | "themePool"> {
+export function settingsInput(value: unknown): Pick<SankoSettings, "seeded" | "themePool" | "templates"> {
   const v = isObject(value) ? value : {};
-  return { seeded: v.seeded === true, themePool: poolItems(v.themePool) };
+  return { seeded: v.seeded === true, themePool: poolItems(v.themePool), templates: templateMap(v.templates) };
+}
+
+/** 一批頁面底下的圖片用說明文字區分：抽牌照片、題目圖（art，依頁碼）、籤詩圖（option，依籤）。 */
+export type SankoImageKind = "card" | "option" | "art";
+export const SANKO_CARD_CAPTION = "日上三更抽牌照片";
+export function imageCaption(kind: Exclude<SankoImageKind, "card">, entryId: string, slot: string) {
+  return (kind === "option" ? "日上三更籤詩圖" : "日上三更題目圖") + "｜" + entryId + "｜" + slot;
+}
+export function readCaption(caption: string): { kind: SankoImageKind; entryId: string; slot: string } {
+  const m = caption.match(/^日上三更(籤詩圖|題目圖)｜([A-Za-z0-9-]{3,60})｜(.{1,20})$/);
+  if (!m) return { kind: "card", entryId: "", slot: "" };
+  return { kind: m[1] === "籤詩圖" ? "option" : "art", entryId: m[2], slot: m[3] };
+}
+export function checkImageTarget(kind: unknown, entryId: unknown, slot: unknown) {
+  if (kind !== "option" && kind !== "art") throw new LearningError("不明的圖片種類。");
+  if (typeof entryId !== "string" || !/^[A-Za-z0-9-]{3,60}$/.test(entryId)) throw new LearningError("找不到這一篇。", 404);
+  if (typeof slot !== "string" || !/^[A-Za-z0-9\u4e00-\u9fff]{1,20}$/.test(slot)) throw new LearningError("圖片位置不正確。");
+  return { kind, entryId, slot } as { kind: "option" | "art"; entryId: string; slot: string };
 }
