@@ -1,9 +1,12 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "../PracticeRouteLink";
 import LocalWindow from "./LocalWindow";
-import MarkdownBlock from "./MarkdownBlock";
+import MarkdownBlock, { Blocks, FactsBox, TopItems } from "./MarkdownBlock";
+import EnglishPractice from "./EnglishPractice";
+import { PALPATION_LABEL, hasPalpation, splitKnow, splitLabel, type MdItem } from "@/lib/dojo/muscleCards/markdownTree";
+import type { ImageView } from "@/lib/dojo/muscleCards/service";
 import TextbookImages, { useTextbookImages } from "./TextbookImages";
 import { copyText, muscleFetch, practiceCardHref, type MuscleSnapshot } from "./muscleApi";
 import { LEGACY_TOPIC_CARDS, MMT_GRADING, muscleByKey, tfhEntry } from "@/lib/dojo/muscleCards/catalog";
@@ -145,6 +148,54 @@ function TextbookLayer({ content, layer }: { content: CardContentRecord | null; 
   </div>;
 }
 
+/**
+ * 認識層：速覽框在最上方（群組卡每條肌肉各一個）；位置圖放在速覽框下方；摸法圖放在「怎麼摸到」那一項上方；
+ * 「補充」「解剖變異」與標注收進最下方的「補充與提醒」。找不到對應段落的圖，維持原本的位置（內容之後）。
+ */
+function KnowLayer({ content, images, imageError, imageLoading }: { content: CardContentRecord | null; images: ImageView[] | null; imageError: string; imageLoading: boolean }) {
+  const blocks = content?.layers.know ?? [];
+  const cardBlocks = blocks.filter((b) => !b.label).map((b) => ({ block: b, split: splitKnow(b.markdown) }));
+  const memberBlocks = blocks.filter((b) => b.label).map((b) => ({ block: b, split: splitKnow(b.markdown) }));
+  const facts = cardBlocks.flatMap((c) => c.split.facts);
+  const palpationInCard = cardBlocks.some((c) => hasPalpation(c.split.rest));
+  // 第一個「怎麼摸到」項目：摸法圖放在它上方。
+  const palpationItem = cardBlocks.flatMap((c) => c.split.rest).flatMap((b) => b.type === "list" ? b.items : [])
+    .find((item) => splitLabel(item)?.label === PALPATION_LABEL);
+  const beforeItem = (item: MdItem) => item === palpationItem
+    ? <li className="md-images-slot"><TextbookImages images={images} layers={["認識／怎麼摸到"]} /></li>
+    : null;
+  const supplements: { label?: string; items: MdItem[] }[] = [
+    ...cardBlocks.filter((c) => c.split.supplements.length).map((c) => ({ items: c.split.supplements })),
+    ...memberBlocks.filter((m) => m.split.supplements.length).map((m) => ({ label: m.block.label, items: m.split.supplements })),
+  ];
+  const notes = (content?.annotations ?? []).filter((a) => a.section === "know");
+  const supplementCount = supplements.reduce((n, s) => n + s.items.length, 0) + notes.length;
+  return <div className="muscle-textbook">
+    <FactsBox items={facts} k="facts" />
+    {facts.length > 0 && <TextbookImages images={images} layers={["認識／位置"]} error={imageError} loading={imageLoading} />}
+    {cardBlocks.map(({ block, split }, i) => <div key={i}>
+      {block.subtitle && <p className="muscle-subtitle">{block.subtitle}</p>}
+      <div className="md-block"><Blocks blocks={split.rest} beforeItem={beforeItem} k={`c${i}`} /></div>
+    </div>)}
+    {memberBlocks.map(({ block, split }, i) => <details key={i} className="muscle-member-block">
+      <summary>{block.label}{block.subtitle && <small>{block.subtitle}</small>}</summary>
+      <FactsBox items={split.facts} k={`m${i}f`} />
+      <div className="md-block"><Blocks blocks={split.rest} k={`m${i}`} /></div>
+    </details>)}
+    {facts.length === 0 && <TextbookImages images={images} layers={["認識／位置"]} error={imageError} loading={imageLoading} />}
+    {!palpationInCard && <TextbookImages images={images} layers={["認識／怎麼摸到"]} />}
+    <TextbookImages images={images} layers={["認識／補充圖"]} />
+    {supplementCount > 0 && <details className="muscle-supplements">
+      <summary>補充與提醒（{supplementCount}）</summary>
+      {supplements.map((s, i) => <div key={i} className="md-block">
+        {s.label && <p className="md-heading">{s.label}</p>}
+        <TopItems items={s.items} k={`s${i}`} />
+      </div>)}
+      {notes.length > 0 && <ul className="muscle-annotations">{notes.map((a, i) => <li key={i}>標注：{a.text}</li>)}</ul>}
+    </details>}
+  </div>;
+}
+
 function Annotations({ content, section }: { content: CardContentRecord | null; section: SectionKey }) {
   const list = (content?.annotations ?? []).filter((a) => a.section === section);
   if (!list.length) return null;
@@ -280,15 +331,29 @@ function LegacyRecords({ muscle, massageItemId, topics }: { muscle: string; mass
   </section>;
 }
 
+const LAYERS = [{ key: "know", label: "認識" }, { key: "test", label: "測試" }, { key: "use", label: "運用" }] as const;
+type LayerKey = typeof LAYERS[number]["key"];
+
 export default function MuscleCard({ muscle, snapshot, refresh, massageItemId, topics }: {
   muscle: string; snapshot: MuscleSnapshot; refresh: Refresh; massageItemId: string; topics: LearningEntity[];
 }) {
+  const params = useSearchParams();
+  const router = useRouter();
   const entry = muscleByKey(muscle)!;
   const tfh = tfhEntry(muscle);
   const card = snapshot.cards.find((c) => c.key === muscle) ?? null;
   const indexed = snapshot.index?.cards[muscle];
   const imageCount = (snapshot.index?.images ?? []).filter((i) => i.attachTo.some((a) => a.kind === MUSCLE_KIND && a.id === muscle)).length;
-  const [tab, setTab] = useState<SectionKey>("mmt");
+  // 三層切換與測試分頁寫進網址：重新整理或按返回時停在原本的位置。
+  const requestedLayer = params.get("layer");
+  const layerKey: LayerKey = requestedLayer === "test" || requestedLayer === "use" ? requestedLayer : "know";
+  const requestedTab = params.get("test");
+  const tab: SectionKey = requestedTab === "posture" || requestedTab === "tfh" ? requestedTab : "mmt";
+  const go = (changes: Record<string, string>) => {
+    const q = new URLSearchParams(params.toString());
+    for (const [k, v] of Object.entries(changes)) q.set(k, v);
+    router.replace(`?${q}`, { scroll: false });
+  };
   const [answers, setAnswers] = useState<AnswerRecord[]>([]);
   const [answerError, setAnswerError] = useState("");
   const [view, setView] = useState<CardContentView | null>(null);
@@ -325,17 +390,20 @@ export default function MuscleCard({ muscle, snapshot, refresh, massageItemId, t
   const layer = (s: SectionKey) => <>
     {s !== "tfh" && <>
       {loading && indexed?.layers.includes(s as ContentLayer) && <p className="muscle-muted">讀取教材內容中…</p>}
-      <TextbookLayer content={content} layer={s as ContentLayer} />
-      {s === "know" && <TextbookImages images={images} layers={["認識／位置", "認識／怎麼摸到", "認識／補充圖"]} error={imageError} loading={imageCount > 0} />}
-      {s === "mmt" && <TextbookImages images={images} layers={["測試／徒手肌力測試"]} />}
+      {s === "mmt" && <TextbookImages images={images} layers={["測試／徒手肌力測試"]} error={imageError} loading={imageCount > 0} />}
+      {s === "know"
+        ? <KnowLayer content={content} images={images} imageError={imageError} imageLoading={imageCount > 0} />
+        : <TextbookLayer content={content} layer={s as ContentLayer} />}
       <SharedNotes notes={view?.notes ?? []} layer={s as ContentLayer} snapshot={snapshot} />
     </>}
     {s === "mmt" && <p className="muscle-fixed-field"><span>採用的分級</span>{MMT_GRADING}</p>}
     {s === "posture" && <PostureMembership muscle={muscle} snapshot={snapshot} refresh={refresh} />}
-    <Annotations content={content} section={s} />
+    {s !== "know" && <Annotations content={content} section={s} />}
     <UserFields key={`${muscle}-${s}`} muscle={muscle} section={s} snapshot={snapshot} refresh={refresh} />
+    {s === "use" && <EnglishPractice key={muscle} muscle={muscle} snapshot={snapshot} content={content} refresh={refresh} />}
     <AnswerList muscle={muscle} section={s} answers={answers} onChanged={loadAnswers} />
   </>;
+  const layerId = (k: LayerKey) => `muscle-layer-${muscle}-${k}`;
   return <article className="card muscle-card" aria-labelledby={`muscle-title-${muscle}`}>
     <header className="muscle-card-header">
       <h2 id={`muscle-title-${muscle}`}>{entry.name}</h2>
@@ -352,17 +420,19 @@ export default function MuscleCard({ muscle, snapshot, refresh, massageItemId, t
     {contentError && <p role="alert">教材內容暫時讀不到：{contentError}</p>}
     {answerError && <p role="alert">答題紀錄暫時讀不到：{answerError}</p>}
     {content?.intro && <MarkdownBlock className="muscle-intro" markdown={content.intro} />}
-    {content?.overview && <details className="muscle-overview" open><summary>整組</summary><MarkdownBlock markdown={content.overview} /></details>}
-    {content?.source && <p className="muscle-source">出處：{content.source}</p>}
-    <section className="muscle-layer" aria-labelledby={`muscle-know-${muscle}`}>
-      <h3 id={`muscle-know-${muscle}`}>認識</h3>
+    {content?.overview && <details className="muscle-overview"><summary>整組</summary><MarkdownBlock markdown={content.overview} /></details>}
+    <div className="muscle-layer-tabs" role="tablist" aria-label="卡片的層">
+      {LAYERS.map((l) => <button key={l.key} type="button" role="tab" id={`${layerId(l.key)}-tab`} aria-controls={layerId(l.key)}
+        aria-selected={layerKey === l.key} onClick={() => go({ layer: l.key })}>{l.label}</button>)}
+    </div>
+    <section className="muscle-layer" role="tabpanel" id={layerId("know")} aria-labelledby={`${layerId("know")}-tab`} hidden={layerKey !== "know"}>
       {layer("know")}
+      {content?.source && <p className="muscle-source">出處：{content.source}</p>}
     </section>
-    <section className="muscle-layer" aria-labelledby={`muscle-test-${muscle}`}>
-      <h3 id={`muscle-test-${muscle}`}>測試</h3>
+    <section className="muscle-layer" role="tabpanel" id={layerId("test")} aria-labelledby={`${layerId("test")}-tab`} hidden={layerKey !== "test"}>
       <div className="muscle-test-tabs" role="tablist" aria-label="測試方式">
         {TEST_TABS.map((s) => <button key={s} type="button" role="tab" id={`muscle-tab-${muscle}-${s}`} aria-selected={tab === s}
-          aria-controls={`muscle-panel-${muscle}-${s}`} onClick={() => setTab(s)}>
+          aria-controls={`muscle-panel-${muscle}-${s}`} onClick={() => go({ layer: "test", test: s })}>
           {SECTIONS[s].label}<small>{sectionApplies(muscle, s) ? status(s) : "不在十四肌內"}</small>
         </button>)}
       </div>
@@ -370,8 +440,7 @@ export default function MuscleCard({ muscle, snapshot, refresh, massageItemId, t
         {sectionApplies(muscle, s) ? layer(s) : <p className="muscle-note">{TFH_NOT_LISTED}</p>}
       </div>)}
     </section>
-    <section className="muscle-layer" aria-labelledby={`muscle-use-${muscle}`}>
-      <h3 id={`muscle-use-${muscle}`}>運用</h3>
+    <section className="muscle-layer" role="tabpanel" id={layerId("use")} aria-labelledby={`${layerId("use")}-tab`} hidden={layerKey !== "use"}>
       {layer("use")}
     </section>
     <LocalWindow self={{ kind: MUSCLE_KIND, id: muscle }} snapshot={snapshot} onChanged={refresh} allowAdd />

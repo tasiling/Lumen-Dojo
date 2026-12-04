@@ -3,6 +3,7 @@ import { LearningError, uuidPattern } from "../learningFoundation/model";
 import { LINK_PREFIX, linkInput, linkTitle, normalizeLink, type DaoLink, type NetworkLink } from "../daoLinks/model";
 import { SEED_PATTERNS, muscleByKey } from "./catalog";
 import {
+  validDate,
   ANSWER_PREFIX, CARD_PREFIX, PATTERN_FIELDS, PATTERN_PREFIX, answerInput, answerTitle, cardTitle, isPatternId, isSectionKey,
   patternCards, patternInput, patternTitle, sectionInput,
   type AnswerRecord, type MuscleCardRecord, type PatternCard, type PatternRecord, type SectionKey, type StoredSection,
@@ -14,6 +15,8 @@ import {
 } from "./content";
 import { allowedFields } from "./model";
 import type { CardRef } from "../daoLinks/model";
+import { ENGLISH_PREFIX, englishTitle, parseEnglishReturn, validLevel, type EnglishPracticeRecord } from "./english";
+import { buildDispatch, checkKeys, postDispatch, resolveTarget, type ContextDeps } from "./contextRoom";
 
 export type JsonRow = { id: string; title: string; value: unknown };
 export type MuscleRepository = {
@@ -26,6 +29,8 @@ export type MuscleRepository = {
   exclusive<T>(fn: () => Promise<T>): Promise<T>;
   /** 教材圖片：每次從 Notion 取得當下有效的檔案網址，不存網址。 */
   imageUrl?(pageId: string): Promise<string | null>;
+  /** 語境修習室的連線設定（生詞送出用）。 */
+  contextRoom?: ContextDeps;
 };
 export type NodeView = Pick<NodeRecord, "kind" | "id" | "name" | "members" | "note" | "sourceNote">;
 export type MuscleSnapshot = {
@@ -125,8 +130,98 @@ export function muscleService(repo: MuscleRepository) {
     return { cards: ctx.cards, patterns: ctx.patterns, links: networkLinks(ctx.stored, ctx.cards, ctx), index: ctx.index ?? null, nodes: ctx.nodes ?? [] };
   }
 
+  async function englishRows(cardKey: string) {
+    const rows = await repo.list(`${ENGLISH_PREFIX}${cardKey}-`);
+    return rows.filter((row) => {
+      const v = row.value as EnglishPracticeRecord | null;
+      return v && v.recordType === "muscle-english-practice" && v.owner === repo.owner && v.cardKey === cardKey;
+    });
+  }
+  async function cardNames(cardKey: string) {
+    const entry = muscleByKey(cardKey);
+    if (!entry) throw new LearningError("找不到這張肌肉卡", 404);
+    const content = await owned<CardContentRecord>(CONTENT_PREFIX, "muscle-content", `${CONTENT_PREFIX}${cardKey}`);
+    return { nameZh: entry.name, nameEn: content[0]?.nameEn ?? "" };
+  }
+
   return {
     snapshot,
+
+    /** 這張卡過去每一次的英文解說練習，新的在前。 */
+    async listEnglish(cardKey: string): Promise<EnglishPracticeRecord[]> {
+      if (!muscleByKey(cardKey)) throw new LearningError("找不到這張肌肉卡", 404);
+      return (await englishRows(cardKey)).map((r) => r.value as EnglishPracticeRecord).sort((a, b) => b.practicedOn.localeCompare(a.practicedOn) || b.createdAt.localeCompare(a.createdAt));
+    },
+
+    /** 保存一次練習：伺服器重新解析貼回的原文；看不懂的部分記在 problems，卡片不符或沒有定稿就不保存。 */
+    saveEnglish: (cardKey: string, createRequestId: unknown, input: unknown) =>
+      repo.exclusive(async () => {
+        const entry = muscleByKey(cardKey);
+        if (!entry) throw new LearningError("找不到這張肌肉卡", 404);
+        const raw = input as { raw?: unknown; level?: unknown; practicedOn?: unknown } | null;
+        if (typeof raw?.raw !== "string" || !raw.raw.trim() || raw.raw.length > 60000) throw new LearningError("請貼上練習成果");
+        if (!validDate(raw.practicedOn)) throw new LearningError("練習日期不正確");
+        const level = validLevel(raw.level);
+        const parsed = parseEnglishReturn(raw.raw, entry.name);
+        if (parsed.fatal) throw new LearningError(parsed.problems.join(" "));
+        const id = derivedUuid(hashed(repo.owner, "english", requestId(createRequestId)));
+        const existing = (await englishRows(cardKey)).find((r) => (r.value as EnglishPracticeRecord).id === id);
+        if (existing) return existing.value as EnglishPracticeRecord;
+        const createdAt = new Date().toISOString();
+        const record: EnglishPracticeRecord = {
+          schema: 1, recordType: "muscle-english-practice", owner: repo.owner, id, cardKey, practicedOn: raw.practicedOn, level,
+          final: parsed.final, revisions: parsed.revisions, roleplay: parsed.roleplay, vocab: parsed.vocab,
+          raw: raw.raw, problems: parsed.problems, contextRoom: [], createdAt,
+        };
+        await repo.create(englishTitle(cardKey, createdAt, id), record, hashed(repo.owner, "english-record", id));
+        return record;
+      }),
+
+    /** 生詞要送去的語境修習室專案與單元（只讀，不新建）。 */
+    async englishTarget(cardKey: string) {
+      if (!repo.contextRoom) throw new LearningError("語境修習室串接尚未完成正式站設定", 503);
+      return resolveTarget(repo.contextRoom, await cardNames(cardKey));
+    },
+
+    /** 送出選好的生詞。送出前先記下「送出中」，結果回來再更新；同一組重送沿用同一個 dispatchId。 */
+    async sendVocab(cardKey: string, recordId: unknown, unitId: unknown, keys: unknown): Promise<EnglishPracticeRecord> {
+      const deps = repo.contextRoom;
+      if (!deps) throw new LearningError("語境修習室串接尚未完成正式站設定", 503);
+      if (typeof recordId !== "string" || typeof unitId !== "string") throw new LearningError("送出的內容不正確");
+      const names = await cardNames(cardKey);
+      const target = await resolveTarget(deps, names);
+      const unit = target.units.find((u) => u.id === unitId);
+      if (!unit) throw new LearningError("這個單元不在 Muscle Education 底下", 404);
+      const prepared = await repo.exclusive(async () => {
+        const row = (await englishRows(cardKey)).find((r) => (r.value as EnglishPracticeRecord).id === recordId);
+        if (!row) throw new LearningError("找不到這筆練習", 404);
+        const record = row.value as EnglishPracticeRecord;
+        const chosen = checkKeys(record, keys).sort();
+        const same = record.contextRoom.find((d) => d.unitId === unit.id && d.keys.join("|") === chosen.join("|"));
+        if (same?.status === "synced") return { record, body: null };
+        const body = buildDispatch(record, names, target, unit, chosen, same?.dispatchId ?? crypto.randomUUID());
+        const pending = {
+          dispatchId: body.dispatchId, requestFingerprint: body.requestFingerprint, projectId: target.projectId, projectTitle: target.projectTitle,
+          unitId: unit.id, unitTitle: unit.label, keys: chosen, status: "pending" as const, error: "", sentAt: same?.sentAt ?? new Date().toISOString(), syncedAt: null,
+        };
+        const next = { ...record, contextRoom: same ? record.contextRoom.map((d) => d.dispatchId === same.dispatchId ? pending : d) : [...record.contextRoom, pending] };
+        await repo.update(row.id, ENGLISH_PREFIX, row.title, next);
+        return { record: next, body };
+      });
+      if (!prepared.body) return prepared.record;
+      const result = await postDispatch(deps, prepared.body);
+      return repo.exclusive(async () => {
+        const row = (await englishRows(cardKey)).find((r) => (r.value as EnglishPracticeRecord).id === recordId)!;
+        const record = row.value as EnglishPracticeRecord;
+        const next = {
+          ...record,
+          contextRoom: record.contextRoom.map((d) => d.dispatchId === prepared.body!.dispatchId
+            ? { ...d, status: result.status, error: result.error, syncedAt: result.status === "synced" ? new Date().toISOString() : null } : d),
+        };
+        await repo.update(row.id, ENGLISH_PREFIX, row.title, next);
+        return next;
+      });
+    },
 
     async cardContent(key: string): Promise<CardContentView> {
       if (!muscleByKey(key)) throw new LearningError("找不到這張肌肉卡", 404);
