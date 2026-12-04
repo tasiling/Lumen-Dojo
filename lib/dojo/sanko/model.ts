@@ -104,16 +104,16 @@ export function settingsInput(value: unknown): Pick<SankoSettings, "seeded" | "t
   return { seeded: v.seeded === true, themePool: poolItems(v.themePool), templates: templateMap(v.templates) };
 }
 
-/** 一批頁面底下的圖片用說明文字區分：抽牌照片、晨光選項圖、成品圖。 */
+/** 一批頁面底下的圖片用說明文字區分：抽牌照片、題目圖（art，依頁碼）、籤詩圖（option，依籤）。 */
 export type SankoImageKind = "card" | "option" | "art";
 export const SANKO_CARD_CAPTION = "日上三更抽牌照片";
 export function imageCaption(kind: Exclude<SankoImageKind, "card">, entryId: string, slot: string) {
-  return (kind === "option" ? "日上三更選項圖" : "日上三更成品圖") + "｜" + entryId + "｜" + slot;
+  return (kind === "option" ? "日上三更籤詩圖" : "日上三更題目圖") + "｜" + entryId + "｜" + slot;
 }
 export function readCaption(caption: string): { kind: SankoImageKind; entryId: string; slot: string } {
-  const m = caption.match(/^日上三更(選項圖|成品圖)｜([A-Za-z0-9-]{3,60})｜(.{1,20})$/);
+  const m = caption.match(/^日上三更(籤詩圖|題目圖)｜([A-Za-z0-9-]{3,60})｜(.{1,20})$/);
   if (!m) return { kind: "card", entryId: "", slot: "" };
-  return { kind: m[1] === "選項圖" ? "option" : "art", entryId: m[2], slot: m[3] };
+  return { kind: m[1] === "籤詩圖" ? "option" : "art", entryId: m[2], slot: m[3] };
 }
 export function checkImageTarget(kind: unknown, entryId: unknown, slot: unknown) {
   if (kind !== "option" && kind !== "art") throw new LearningError("不明的圖片種類。");

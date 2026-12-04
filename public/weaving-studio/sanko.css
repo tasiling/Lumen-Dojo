@@ -40,3 +40,4 @@
 .sanko-thumb.is-empty{height:120px;border:1px dashed var(--line);border-radius:12px;align-items:center;justify-content:center;padding:6px}
 .sanko-upload{display:inline-flex;align-items:center;position:relative;overflow:hidden;border-radius:999px;border:1px solid var(--line);padding:8px 14px;background:var(--soft);font-size:.9rem;cursor:pointer}
 .sanko-upload input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.sanko-lot{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
