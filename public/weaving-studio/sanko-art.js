@@ -52,6 +52,20 @@ const SK_TEMPLATE_DEFAULTS={
     '中下方一個裝飾框，裡面是四字籤名（最大字）；框下是幾行解析。',
     '底部一條細線下方是金句，用「」括起來並畫底線；最底小字「【聊解時間 ※ 命運籤詩】」。'].join('\n'),
 };
+/* 選項圖：放進 Canva 版型裡的那幾張圖（直覺便利貼的拍立得照片、一念拾物的物件、心乘光的拱門窗照片） */
+const SK_PICK_METHODS=['bianli','yinian','xincheng'];
+Object.assign(SK_TEMPLATE_DEFAULTS,{
+  pick_bianli:['這些照片會放進拍立得相框裡，相框和白邊我會在 Canva 加。',
+    '每張 1:1 正方形、寫實的攝影照片，同一個主題的不同樣貌（例如四種夕陽、四種落葉、四種窗景），色調溫暖、有光影。',
+    '畫面裡不要有文字、字母、邊框或相框。'].join('\n'),
+  pick_yinian:['每張是一個物件的水彩插畫，會擺進 Canva 版型（上排三個、下排兩個）。',
+    '背景透明（PNG）；做不到透明就用純白背景。物件置中、四周留白，不要陰影以外的背景元素。',
+    '所有物件同一類、同一種水彩畫風，但外型和顏色各不相同（例如五個藥水瓶、五扇門）。',
+    '畫面裡不要有文字或字母。'].join('\n'),
+  pick_xincheng:['這些照片會放進三扇拱門窗裡。',
+    '每張直式 3:4，花卉或自然的攝影照片，色調柔和、彼此有明顯差異。',
+    '畫面裡不要有文字、字母或邊框。'].join('\n'),
+});
 const skTemplateOf=id=>(sankoStore.templates||{})[id]||SK_TEMPLATE_DEFAULTS[id]||'';
 const skTemplateText=e=>[skTemplateOf(e.methodId)||'（這個方法還沒有專屬的版型說明，請依通用說明設計。）','',skTemplateOf('_general')].join('\n');
 const skTierWord=e=>e.kind==='morning'?'晨光':'日光';
@@ -97,6 +111,17 @@ function skLotArtPrompt(b,e,k){
     '做完後先給我看，我確認或提出修改後再定稿。'].join('\n');
 }
 
+function skPickArtPrompt(b,e){
+  const keys=skSlotKeys(e),rule=SANKO_RULES[e.methodId]||{},named=e.options.some(o=>o.text);
+  return ['請為我的 IG 貼文「日上三更・'+skTierWord(e)+'」（'+(rule.name||'')+'）做 '+keys.length+' 張選項圖，讀者會憑直覺選一張。','',
+    '題目：'+e.prompt.trim(),'',
+    '【選項圖說明】',skTemplateOf('pick_'+e.methodId),'',
+    '【規則】',
+    '・'+keys.length+' 張風格一致、可以清楚分辨，畫面不要暗示哪一張比較好或比較正確。',
+    ...(named?['・各張的內容：',...e.options.map(o=>'　'+o.key+'：'+(o.text||'依題目自由設計'))]:['・畫面內容請依題目的意境設計，'+keys.length+' 張各有不同。']),'',
+    '請一次做一張，依 '+keys.join('、')+' 的順序：做完 '+keys[0]+' 先停下來，等我說「下一張」再做下一張。'].join('\n');
+}
+
 const skImgState={};
 function skLoadImages(b,force){
   const st=skImgState[b.id]||(skImgState[b.id]={list:[],loaded:false,loading:false,error:'',busy:''});
@@ -111,11 +136,22 @@ const skThumb=(b,i,label)=>'<figure class="sanko-thumb">'+(i.url?'<a href="'+esc
   '<figcaption>'+esc(label)+' '+btn('刪除','sankoImageDelete',[i.id],'tiny link')+'</figcaption></figure>';
 const skUploadInput=(kind,entry,slot,multiple,label)=>'<label class="sanko-upload"><input type="file" accept="image/*"'+(multiple?' multiple':'')+' data-skup="'+kind+'" data-entry="'+esc(entry)+'" data-slot="'+esc(slot)+'"><span>'+esc(label)+'</span></label>';
 
+/* 選項圖：直覺便利貼、一念拾物、心乘光指引，出題後就做，放回後自己在 Canva 排版 */
+function skPickArtPanel(b,e){
+  if(!SK_PICK_METHODS.includes(e.methodId)||!e.prompt.trim())return '';
+  const st=skLoadImages(b),imgs=skImagesOf(b,e,'pick');
+  return panel('選項圖',tip('請 GPT 做選項的圖（例如拍立得裡的照片、一念拾物的物件），做好依選項上傳，再到 Canva 排進版型。圖會存進這一批的 Notion 頁面。')+
+    skPacket('選項圖指令','skPickArtPrompt',skPickArtPrompt(b,e),'複製選項圖指令')+
+    (st.error?'<p class="alert">圖片沒有讀到：'+esc(st.error)+'</p>':'')+
+    '<div class="sanko-thumbs">'+skSlotKeys(e).map(k=>{const i=imgs.filter(x=>x.slot===k).pop();return i?skThumb(b,i,'選項 '+k):'<div class="sanko-thumb is-empty"><b>'+esc(k)+'</b>'+skUploadInput('pick',e.id,k,false,'上傳')+'</div>'}).join('')+'</div>'+
+    (st.busy?'<p class="statusline">'+esc(st.busy)+'</p>':''));
+}
+
 /* 題目圖：晨光與日光（命運籤詩除外），出題後就能做 */
 function skQuestionArtPanel(b,e){
   if(e.kind==='third'||e.methodId==='qianshi'||!e.prompt.trim())return '';
   const st=skLoadImages(b),imgs=skImagesOf(b,e,'art'),pages=skQuestionPages(b,e).length;
-  return panel('題目圖',tip('圖上只放題目和選項，解析寫在內文，所以出題後就可以請 GPT 做。做好後上傳'+(pages>1?'（依頁碼順序，可一次選多張）':'')+'，會存進這一批的 Notion 頁面；發布時從這裡下載。')+
+  return panel('題目圖',tip('想讓 GPT 直接做整張貼文圖時用；也可以照舊在 Canva 排版。圖上只放題目和選項，解析寫在內文，所以出題後就可以做。做好後上傳'+(pages>1?'（依頁碼順序，可一次選多張）':'')+'，會存進這一批的 Notion 頁面；發布時從這裡下載。')+
     skPacket('題目圖指令','skQuestionArtPrompt',skQuestionArtPrompt(b,e),'複製題目圖指令')+
     '<p class="statusline">'+(pages>1?'共 '+pages+' 頁，':'')+'已上傳 '+imgs.length+' 張。</p>'+
     (st.error?'<p class="alert">圖片沒有讀到：'+esc(st.error)+'</p>':'')+
@@ -139,7 +175,8 @@ function skLotArtPanel(b,e){
 /* 版型說明頁：每個方法一段，產圖指令會整段帶給 GPT */
 function skTemplatesPage(){
   const ids=['_general','bianli','xincheng',...Object.keys(SANKO_RULES).filter(k=>k!=='bianli'&&k!=='xincheng')];
-  const name=id=>id==='_general'?'通用（每個方法都會附上）':(SANKO_RULES[id]?.name||id)+'｜'+(SANKO_RULES[id]?.method||'');
+  const name=id=>id==='_general'?'通用（每個方法都會附上）':id.startsWith('pick_')?(SANKO_RULES[id.slice(5)]?.name||id)+'｜選項圖':(SANKO_RULES[id]?.name||id)+'｜'+(SANKO_RULES[id]?.method||'');
+  ids.splice(1,0,...SK_PICK_METHODS.map(m=>'pick_'+m));
   return page('版型說明','產圖指令會把這裡的說明整段帶給 GPT。預設依 Canva 的日上三更模板與回歸週成品整理；改完按保存，之後複製的指令就會用新的說明。',
     ids.map(id=>panel(name(id),'<label class="field">版型說明<textarea data-sktpl="'+id+'" rows="7">'+esc(skTemplateOf(id))+'</textarea></label>'+
       ((sankoStore.templates||{})[id]?'<p class="statusline">已改成你自己的說明。</p>':''))).join('')+

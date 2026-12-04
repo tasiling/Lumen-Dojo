@@ -101,13 +101,14 @@ async function main() {
   {
     assert.deepEqual(readCaption(imageCaption("option", "rw1123-d1-m", "A")), { kind: "option", entryId: "rw1123-d1-m", slot: "A" });
     assert.deepEqual(readCaption(imageCaption("art", "rw1123-d3-d", "2")), { kind: "art", entryId: "rw1123-d3-d", slot: "2" });
+    assert.deepEqual(readCaption(imageCaption("pick", "rw1123-d1-m", "B")), { kind: "pick", entryId: "rw1123-d1-m", slot: "B" });
     assert.equal(readCaption("日上三更抽牌照片").kind, "card");
     assert.equal(readCaption("").kind, "card", "沒有說明的舊照片當作抽牌照片");
     assert.deepEqual(checkImageTarget("art", "rw1123-d3-d", "輕盈區"), { kind: "art", entryId: "rw1123-d3-d", slot: "輕盈區" });
     assert.throws(() => checkImageTarget("card", "rw1123-d3-d", "1"), LearningError);
     assert.throws(() => checkImageTarget("art", "../x", "1"), LearningError);
     assert.throws(() => checkImageTarget("art", "rw1123-d3-d", "a b"), LearningError);
-    console.log("PASS 圖片說明區分抽牌照片、選項圖與成品圖");
+    console.log("PASS 圖片說明區分抽牌照片、選項圖、題目圖與籤詩圖");
   }
   {
     assert.equal(sankoSourceId("f", "8507f8dc-1234-5678-9abc-def012345678"), "f-8507f8dc");
