@@ -6,6 +6,7 @@ import { unreadImages } from "@/lib/dojo/captureImageText";
 import RelationsPanel from "./readingKnowledge/RelationsPanel";
 import ForageIcon from "./ForageIcon";
 import ForageDouyin, { isDouyinCapture } from "./ForageDouyin";
+import ForageGlancePanel from "./ForageGlancePanel";
 import CaptureVideoAnalysisPanel from "./CaptureVideoAnalysisPanel";
 import {CAPTURE_DETAIL_TABS} from "@/lib/dojo/forageUi";
 import Image from "next/image";
@@ -436,6 +437,7 @@ function ForageCard({ detail,hidden,activeTab,onTab,onView,capture, learningItem
       {detail && capture.clip.attachments.length > 0 && <CaptureImageTextPanel capture={capture} onUpdated={onCaptureUpdated} />}
       {capture.clip.threadsPost && <details open><summary>{capture.clip.threadsPost.partial ? "已擷取的部分原文" : "Threads 貼文原文"}</summary><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{capture.clip.threadsPost.text}</p></details>}
       {displayExcerpt && capture.excerpt !== capture.clip.threadsPost?.text && <p className="weaving-excerpt">{displayExcerpt}</p>}
+      {detail && <ForageGlancePanel key={capture.glance?.at ?? "none"} capture={capture} />}
       {detail && <ForageDouyin captureId={capture.id} captureTitle={capture.title} douyin={douyin} stored={capture.clip.transcript} />}
       {detail && (capture.clip.transcript || capture.clip.videoAnalysis) && <CaptureVideoAnalysisPanel capture={capture} onUpdated={onCaptureUpdated} />}
       {capture.forageReason && !editing && <div className="capture-initial-reflection"><b>最初想記錄的原因</b><p>{capture.forageReason}</p></div>}
