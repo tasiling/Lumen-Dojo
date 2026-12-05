@@ -609,6 +609,9 @@ export default function TodayPage() {
         </a>
       )}
 
+      {/* 野採・今日一拾：放在提醒卡片之後、晨間啟動之前，打開今天頁不用往下捲就看得到。 */}
+      <ForageDailyCard />
+
       {loading && <div className="empty">正在讀取今天…</div>}
       {error && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="save-notice" role="status">{notice}</p>}
@@ -1204,8 +1207,6 @@ export default function TodayPage() {
               </div>
             )}
           </section>
-
-          <ForageDailyCard />
 
           <section className="spaces-shortcut">
             <div className="section-heading">
