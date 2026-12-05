@@ -5,6 +5,7 @@ import { listCaptureEntries } from "@/lib/dojo/captureStore";
 import { pickDailyCapture } from "@/lib/dojo/forageGlance";
 import { runForageGlance, setGlanceTags } from "@/lib/dojo/forageGlanceRun";
 import { captureOriginal } from "@/lib/dojo/refineRecord";
+import { findRelatedCaptures } from "@/lib/dojo/forageRelatedStore";
 import { taipeiTodayISO } from "@/lib/dojo/formal";
 
 export const runtime = "nodejs";
@@ -19,6 +20,7 @@ const failure = (error: unknown) => json(
 
 /**
  * 野採的翻閱卡。GET ?daily=1：今天的「每天一則」（沉睡的採集，同一天固定同一則；?skip= 可略過看過的）。
+ * POST action=related：和一段文字相關的野採。
  * POST action=run：替還沒有翻閱卡的採集挑重點句與主題標籤，一次最多三則；action=tags：本人修改主題標籤。
  */
 export async function GET(req: NextRequest) {
@@ -48,6 +50,12 @@ export async function POST(req: NextRequest) {
       if (typeof body.captureId !== "string" || !body.captureId) throw new LearningError("請選擇一筆野採素材。", 400);
       const capture = await setGlanceTags(body.captureId, body.tags);
       return json({ glance: capture.glance });
+    }
+    if (body.action === "related") {
+      // 和一段文字相關的野採：寫作時、寫完覺察或閱讀筆記之後、看一則素材時使用。只比對文字，不呼叫 AI。
+      const text = typeof body.text === "string" ? body.text : "";
+      const limit = Math.max(1, Math.min(Number(body.limit) || 3, 6));
+      return json({ related: await findRelatedCaptures(text, { excludeId: typeof body.excludeId === "string" ? body.excludeId : undefined, limit }) });
     }
     throw new LearningError("不支援的操作。", 400);
   } catch (error) {

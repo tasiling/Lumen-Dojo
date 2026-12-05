@@ -14,6 +14,7 @@
     "test:reading-methods": "node --experimental-strip-types --test tests/reading-methods.test.mjs",
     "test:return-places": "node --experimental-strip-types --test tests/return-places.test.mjs",
     "test:capture-image-text": "node --experimental-strip-types --test tests/capture-image-text.test.mjs",
+    "test:forage-related": "node --experimental-strip-types --test tests/forage-related.test.mjs",
     "test:forage-glance": "node --experimental-strip-types --test tests/forage-glance.test.mjs",
     "test:insight-use": "node --experimental-strip-types --test tests/insight-use.test.mjs",
     "test:emotion-awareness": "node --experimental-strip-types --test tests/emotion-awareness.test.mjs",

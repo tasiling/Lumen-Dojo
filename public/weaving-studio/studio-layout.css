@@ -293,3 +293,7 @@ body:not(.blue) #dialog textarea[readonly] { background: #faf8fa; font-weight: 4
 .diamond-trace{margin:10px 0;padding:12px 14px;border-radius:12px;background:var(--soft)}
 .diamond-trace h3{font-size:.98rem;margin-bottom:6px}
 .diamond-trace details{background:#fff}
+#trayForage{display:grid;gap:8px}
+.tray-forage{background:#fffdf9;border-style:dashed}
+.tray-forage blockquote{margin:0;padding:8px 12px;border-left:4px solid #efb873;border-radius:0 10px 10px 0;background:#fbf1dc;overflow-wrap:anywhere}
+.tray-forage small{color:var(--muted)}

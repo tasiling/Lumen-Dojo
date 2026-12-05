@@ -6246,3 +6246,14 @@
 .dojo .forage-daily-reason b { display: block; font-size: .75rem; color: var(--muted); }
 .dojo .forage-daily-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .dojo .forage-daily-actions :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); font: inherit; font-size: .9375rem; text-decoration: none; }
+
+/* 相關的野採：出現在素材頁、覺察紀錄與讀後復盤 */
+.dojo .related-captures { display: grid; gap: 8px; margin: 12px 0; padding: 14px; border: 1px solid #F0E6DE; border-radius: 16px; background: #FFFDF9; min-width: 0; }
+.dojo .related-captures ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.dojo .related-captures li { display: grid; gap: 4px; padding-top: 10px; border-top: 1px dashed #EADFD5; min-width: 0; }
+.dojo .related-captures li:first-child { padding-top: 0; border-top: 0; }
+.dojo .related-captures blockquote { margin: 0; padding: 8px 12px; border-left: 4px solid #EFB873; border-radius: 0 10px 10px 0; background: #FBF1DC; line-height: 1.7; overflow-wrap: anywhere; }
+.dojo .related-captures-title { font-size: .875rem; overflow-wrap: anywhere; }
+.dojo .related-captures small { color: #607488; font-size: .75rem; }
+.dojo .related-captures-actions { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.dojo .related-captures-actions a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; font-size: .875rem; }

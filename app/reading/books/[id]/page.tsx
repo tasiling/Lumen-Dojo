@@ -18,6 +18,7 @@ import ReadingQuickCapture from "@/app/components/ReadingQuickCapture";
 import ClaimCandidateComposer from "@/app/components/ClaimCandidateComposer";
 import ReadingDiscussionWorkspace from "@/app/components/ReadingDiscussion";
 import ReadingMindmap from "@/app/components/ReadingMindmap";
+import RelatedCaptures from "@/app/components/RelatedCaptures";
 import type { InsightCard, ReadingBook, ReadingNote, ReadingNoteKind, ReadingNoteMetadata } from "@/lib/reading/types";
 
 async function readJson<T>(response: Response): Promise<T> {
@@ -359,6 +360,9 @@ function BookWorkspace() {
             }}
           />
           <ReadingMindmap book={book} notes={notes} cards={cards} />
+          <RelatedCaptures heading="和這本書相關的野採" limit={4}
+            text={[book.question, ...cards.map(card => card.insight), ...notes.filter(note => note.kind !== "excerpt").map(note => note.text),
+              ...notes.map(note => [note.metadata.reflection, note.metadata.changedUnderstanding, note.metadata.openQuestion].filter(Boolean).join("\n"))].filter(Boolean).join("\n")} />
 
           <section className="reading-cards-section">
             <div className="reading-section-heading">

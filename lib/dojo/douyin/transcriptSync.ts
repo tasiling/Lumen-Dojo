@@ -6,6 +6,7 @@ import type { TranscriptTidy } from "./tidyText";
 import { tidyTranscript } from "./tidy";
 import { douyinFinishedMessage } from "./lineStatus";
 import { clipQuickReply, pushLineMessage } from "@/lib/dojo/lineClipping";
+import { relatedLineForCapture } from "@/lib/dojo/forageRelatedStore";
 import { douyinQueue } from "./queue.mjs";
 import { CAPTURE_JSON_BUDGET, clipTranscript, transcriptReadingText, TRANSCRIPT_NOTION_LIMIT } from "./transcriptText";
 
@@ -119,7 +120,13 @@ export function tidyPendingTranscripts({ limit = 2, notify = notifyOwner }: { li
 }
 
 async function notifyOwner(captureId: string, message: string) {
-  await pushLineMessage(message, clipQuickReply(captureId, false, false, "查看這筆素材"));
+  // 逐字稿完成時，順便說以前收過哪些相關的。
+  let related = "";
+  try {
+    const { capture } = await getCaptureEntry(captureId);
+    related = await relatedLineForCapture(captureId, capture.clip.transcript?.tidy?.text || capture.clip.transcript?.text || "");
+  } catch { /* The notice goes out without the line. */ }
+  await pushLineMessage(related ? message + "\n\n" + related : message, clipQuickReply(captureId, false, false, "查看這筆素材"));
 }
 
 /**
