@@ -110,6 +110,12 @@ try {
   assert.ok(near.includes("分享的起心動念值得被看見"), "用字相近的卡要列在相近：" + near);
   assert.ok(!near.includes("成果好壞不能只歸因於逼迫自己"), "沒有共同用字的卡不該出現在相近");
   assert.match(page, /請 GPT 讀過原句之後，候選會出現在這裡/);
+  // 候選不是選取：頁面說明下一步，每張候選各有一顆「和這張卡並讀」。
+  assert.match(page, /這裡列的都只是候選，系統不會替你選/);
+  const nextLabels = () => run("return [...document.querySelectorAll('.pair-candidate .pair-next button')].map(b=>b.innerText.trim())");
+  let labels = await nextLabels();
+  assert.ok(labels.length > 0 && labels.every(l => l === "和這張卡並讀"), "尚未並讀的候選按鈕：" + labels);
+  assert.equal(labels.length, await run("return document.querySelectorAll('.pair-candidate').length"), "每張候選都要有下一步按鈕");
   assert.deepEqual(await run("return [...document.querySelectorAll('#cardKind option')].map(o=>o.textContent)"), ["全部", "觀點", "洞察", "覺察"]);
   assert.equal(await run("return document.documentElement.scrollWidth<=innerWidth"), true, "手機寬度不得橫向溢出");
 
@@ -144,6 +150,14 @@ try {
   await wait("location.hash.startsWith('#compare/')", "並讀頁");
   page = await text();
   assert.match(page, /GPT 的候選：相反/); assert.match(page, /這只是候選/);
+  // 只開了並讀頁還沒保存：回到候選清單，這一張標示為草稿，按鈕改成「繼續並讀」。
+  const comparePath = await run("return location.hash");
+  await run(`location.hash='cards/-/${anchor.id}'`);
+  await wait("document.querySelector('.pair-candidate.is-paired')", "候選標出並讀草稿");
+  const paired = () => run("return [...document.querySelectorAll('.pair-candidate.is-paired')].map(e=>e.querySelector('.pair-state').innerText.trim()+'｜'+e.querySelector('.pair-next button').innerText.trim())");
+  assert.deepEqual(await paired(), ["並讀草稿，尚未保存｜繼續並讀"]);
+  await click("繼續並讀", "document.querySelector('.pair-candidate.is-paired')");
+  await wait(`location.hash===${JSON.stringify(comparePath)}`, "回到同一段並讀草稿");
   assert.equal(await run("return document.getElementById('pairRelation').value"), "", "關係不預先替本人選定");
   await run(`const s=document.getElementById('pairRelation');s.value='相反';s.dispatchEvent(new Event('input',{bubbles:true}));
     const r=document.getElementById('pairReason');r.value='一張說想被看見是炫耀，一張說被看見的需要不必羞愧。';r.dispatchEvent(new Event('input',{bubbles:true}));`);
@@ -154,6 +168,13 @@ try {
   await settle();
   const saved = Object.entries(records).find(([k]) => k.startsWith("reading:"))[1];
   assert.equal(saved.saved.relation, "相反");
+  // 保存之後回候選清單：這一張標示已保存，按鈕直接打開整理。
+  await run(`location.hash='cards/-/${anchor.id}'`);
+  await wait("document.querySelector('.pair-candidate.is-paired')", "候選標出已保存");
+  assert.deepEqual(await paired(), ["已保存並讀整理｜查看並讀整理"]);
+  await shot("candidates-next-step");
+  await click("查看並讀整理", "document.querySelector('.pair-candidate.is-paired')");
+  await wait("location.hash.startsWith('#reading/')", "從候選打開已保存的整理");
 
   // 從主卡立新杼，進討論頁：帶入的卡片在最上面，其他卡依關聯排序，看得到這輪的讀法。
   await run(`location.hash='card/${anchor.id}'`);
