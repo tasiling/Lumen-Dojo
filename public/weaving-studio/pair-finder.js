@@ -109,16 +109,21 @@ function pairCandidates(anchor,draft) {
   groups['相近'].push(...near);
   return groups;
 }
-function pairedBefore(a,b) {
-  return readingsByDate().some(r=>!r.shelf&&r.cardIds.includes(a)&&r.cardIds.includes(b));
+function pairedReading(a,b) {
+  return readingsByDate().find(r=>!r.shelf&&r.cardIds.includes(a)&&r.cardIds.includes(b));
 }
+/* 候選只是清單，沒有「選取」這回事：每張卡各自有一顆按鈕說明下一步，並標出這一對目前走到哪裡。 */
 function pairCandidateRow(anchor,entry,relation,fid) {
-  const c=entry.card, done=pairedBefore(anchor.id,c.id);
-  const meta=[c.type,ownWordsCard(c)?'本人原話':c.author.startsWith('GPT')?c.author:'',c.source,done?'已並讀過':''].filter(Boolean).join(' · ');
-  return '<div class="pair-candidate">'+row(c.title,meta,'book','pairWith',[anchor.id,c.id,fid,relation,entry.method,entry.detail])+
+  const c=entry.card, reading=pairedReading(anchor.id,c.id);
+  const state=!reading?'':reading.saved?'已保存並讀整理':'並讀草稿，尚未保存';
+  const meta=[c.type,ownWordsCard(c)?'本人原話':c.author.startsWith('GPT')?c.author:'',c.source].filter(Boolean).join(' · ');
+  const args=[anchor.id,c.id,fid,relation,entry.method,entry.detail];
+  const label=!reading?'和這張卡並讀':reading.saved?'查看並讀整理':'繼續並讀';
+  return '<div class="pair-candidate'+(reading?' is-paired':'')+'">'+row(c.title,meta,'book','pairWith',args)+
     '<p class="pair-why"><span class="pair-method">'+esc(entry.method)+'</span>'+esc(entry.detail)+'</p>'+
     (entry.quote?more('查看兩邊的原句',(entry.anchorQuote?'<p><b>主卡</b></p><blockquote>'+esc(entry.anchorQuote)+'</blockquote>':'')+
-      '<p><b>'+esc(c.title)+'</b></p><blockquote>'+esc(entry.quote)+'</blockquote>'):'')+'</div>';
+      '<p><b>'+esc(c.title)+'</b></p><blockquote>'+esc(entry.quote)+'</blockquote>'):'')+
+    '<div class="pair-next">'+(state?'<span class="pair-state">'+esc(state)+'</span>':'')+btn(label,'pairWith',args,reading?'tiny light':'tiny primary')+'</div></div>';
 }
 function pairFinderPanel(anchor,fid) {
   const draft=pairFinderDraft(anchor.id);
@@ -141,6 +146,7 @@ function pairFinderPanel(anchor,fid) {
   const label=!asked?'請 GPT 依三類找卡':checked<batches.length?'繼續請 GPT 找下一批':'重新請 GPT 找一次';
   const ask=batches.length?'<div class="actions">'+btn(label,'openPairFinderGPT',[anchor.id,fid],asked?'light':'primary')+'</div>':'';
   return panel('可以接哪一張？','<p class="pair-intro">依和這張卡的關係分成三類。相近的卡由系統比對用字先找出來；相反與不同切角要讀懂意思才判斷得出，請 GPT 讀過原句後提出候選。要不要並讀、兩張是什麼關係，由你決定。</p>'+
+    '<p class="pair-steps">這裡列的都只是候選，系統不會替你選。想一起讀的，按那張卡下方的「和這張卡並讀」，寫下理由後保存，就能帶去立杼或接到已有的杼。不想讀的不用處理。</p>'+
     (notice?'<p role="status">'+esc(notice)+'</p>':'')+sections+progress+ask);
 }
 function cardTypeOptions() {
