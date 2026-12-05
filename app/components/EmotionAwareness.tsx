@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDojo } from "@/lib/dojo/store";
+import RelatedCaptures from "./RelatedCaptures";
 import {
   AWARENESS_METHODS, AWARENESS_METHOD_KEYS, awarenessMethodName, awarenessVersions,
   type AwarenessChecks, type AwarenessMethodChoice, type AwarenessRecord, type AwarenessSummary,
@@ -354,6 +355,9 @@ function Round({ id, go }: { id: string; go: (query: Record<string, string>) => 
         <b>{item.date}{item.id === record.id ? "（目前這一筆）" : ""}</b><small>{item.opening}</small>
       </button>)}
     </section>}
+
+    {record.confirmed && <RelatedCaptures heading="和這則覺察相關的野採"
+      text={[record.writing, ...record.confirmed.understandings.map((item) => item.text)].join("\n")} />}
 
     <section className="awareness-block">
       <h3>連結到其他覺察</h3>

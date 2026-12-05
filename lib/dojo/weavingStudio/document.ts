@@ -1,6 +1,6 @@
 const scripts = [
   "data", "app", "shuttle-flow", "diamond-original", "diamond", "media-b", "materials",
-  "card-box", "card-discussion", "card-use", "work-cards", "card-links", "related-match", "related-cards",
+  "card-box", "card-discussion", "card-use", "work-cards", "forage-near", "card-links", "related-match", "related-cards",
   "related-gpt", "pair-finder", "workspace", "three-steps", "production-tools", "shuttle-tools", "dao-link", "production",
   "sanko-data", "sanko-core", "sanko", "sanko-match", "sanko-live", "sanko-art", "sanko-flow", "sanko-dates"
 ];

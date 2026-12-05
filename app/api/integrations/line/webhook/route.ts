@@ -1,4 +1,5 @@
 import { readThreadsPostDetailed, threadsFailureLine, threadsPostUrl, threadsReplyStatus } from "@/lib/dojo/threadsReader";
+import { relatedLineForCapture } from "@/lib/dojo/forageRelatedStore";
 import { fileCaptureTitle, fileSourceLabel } from "@/lib/dojo/douyin/fileOffer";
 import { douyinStatusLine } from "@/lib/dojo/douyin/lineStatus";
 import { douyinQueue } from "@/lib/dojo/douyin/queue.mjs";
@@ -535,7 +536,9 @@ async function replyWithThreadsPost(capture: Awaited<ReturnType<typeof createCap
     } else failed = true;
   }
   const status = threadsReplyStatus({ post, failed, invalid, repeated, reason, viaFallback });
-  await replyLineMessage(token, `已剪藏｜Threads\n${status}${post ? "\n\n" + post.text.slice(0, 320) : ""}`, clipQuickReply(saved.id, !saved.clip.attachments.length, true));
+  // 新素材進來時，順便說以前收過哪些相關的。找不到或讀取失敗就不加這一行。
+  const related = post && !repeated ? await relatedLineForCapture(saved.id, post.text) : "";
+  await replyLineMessage(token, `已剪藏｜Threads\n${status}${post ? "\n\n" + post.text.slice(0, 320) : ""}${related ? "\n\n" + related : ""}`, clipQuickReply(saved.id, !saved.clip.attachments.length, true));
   // The post's own pictures are saved after the reply (this already runs after LINE's webhook was answered).
   // Done once per post (a retry tries again only when nothing was saved). Text-only posts end quietly.
   if (post) {
