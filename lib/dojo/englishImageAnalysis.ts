@@ -221,7 +221,8 @@ async function requestAnalysis(params: {
       model: params.model,
       store: false,
       reasoning: { effort: "none" },
-      max_output_tokens: params.gameIndices ? 1600 + params.gameIndices.length * 950 : 2000,
+      // 合併多批結果時沒有圖片，回覆卻最長；上限太低會把 JSON 截斷在半路（Unterminated string）。
+      max_output_tokens: params.gameIndices ? 1600 + params.gameIndices.length * 950 : 6000,
       input: [{ role: "user", content: [
         { type: "input_text", text: params.prompt },
         ...(params.images ?? []).flatMap((image, index) => [
@@ -242,7 +243,9 @@ async function requestAnalysis(params: {
     const error = payload.error && typeof payload.error === "object" ? (payload.error as { message?: unknown }).message : null;
     throw new Error(typeof error === "string" ? error : `OpenAI 回應 ${response.status}`);
   }
-  const result = JSON.parse(outputText(payload)) as AnalysisResult;
+  let result: AnalysisResult;
+  try { result = JSON.parse(outputText(payload)) as AnalysisResult; }
+  catch { throw new Error(payload.status === "incomplete" ? "AI 的回覆太長，被截斷了。請重新分析；仍然失敗的話，把這組圖片拆成兩組。" : "AI 的回覆格式不完整，請重新分析。"); }
   const usage = payload.usage && typeof payload.usage === "object" ? payload.usage as Record<string, unknown> : {};
   return {
     result,

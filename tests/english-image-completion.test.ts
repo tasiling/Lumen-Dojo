@@ -168,7 +168,7 @@ const homeOverview = buildForageOverview([
   capture({ id: "adopted-capture", status: "adopted", capturedAt: "2026-09-17T00:00:00.000Z" }),
   capture({ id: "faded-capture", status: "faded", capturedAt: "2026-09-16T00:00:00.000Z" }),
 ]);
-assert.deepEqual(homeOverview.english, { pending: 4, classification: 1, dispatch: 1, errors: 1 }, "home counts only unfinished visible English records and keeps derived stages distinct");
+assert.deepEqual(homeOverview.english, { pending: 4, classification: 1, dispatch: 1, errors: 1, review: 0 }, "home counts only unfinished visible English records and keeps derived stages distinct");
 assert.deepEqual(homeOverview.captures, { pending: 1, adopted: 1, faded: 1 }, "general capture statuses keep their existing meanings");
 assert.equal(homeOverview.recent.length, 3, "home shows only three recent material summaries");
 assert.equal(homeOverview.recent[0].id, "completed", "completed material can still appear in recent links");

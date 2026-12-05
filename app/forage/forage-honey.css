@@ -214,3 +214,11 @@
 .dojo.dojo-ui.forage-shell .forage-ui .forage-glance-row {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .dojo.dojo-ui.forage-shell .forage-ui .forage-glance-row input {flex:1 1 180px;min-width:0;min-height:40px}
 .dojo.dojo-ui.forage-shell .forage-ui .forage-glance small {color:var(--v2-muted)}
+
+/* 英文素材的兩種提示：分析失敗維持原本的警示色；AI 的提醒只是待核對，用較淡的蜂蜜色。 */
+.dojo.dojo-ui.forage-shell:has(.forage-ui.forage-honey) .forage-ui .forage-alert.is-note {background:#FCF7EF;border-color:#EED9A8}
+.dojo.dojo-ui.forage-shell .forage-ui .forage-alert-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dojo.dojo-ui.forage-shell .forage-ui .forage-alert-actions button {min-height:40px;padding:6px 12px;font-size:.875rem}
+.dojo.dojo-ui.forage-shell .forage-ui .english-image-review-note {display:grid;gap:6px;margin:12px 0;padding:12px 14px;border:1px solid #EED9A8;border-radius:14px;background:#FCF7EF}
+.dojo.dojo-ui.forage-shell .forage-ui .english-image-review-note p {margin:0;overflow-wrap:anywhere}
+.dojo.dojo-ui.forage-shell .forage-ui .english-image-review-note button {justify-self:start}
