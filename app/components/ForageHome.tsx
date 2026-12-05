@@ -120,9 +120,24 @@ export default function ForageHome() {
   const [failed, setFailed] = useState<Set<string>>(() => new Set());
   const [tag, setTag] = useState("");
   const [glanceNote, setGlanceNote] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewNote, setReviewNote] = useState("");
   const glanceBusy = useRef(false);
   const [columns, setColumns] = useState(2);
   const more = useRef<HTMLDivElement | null>(null);
+  /** AI 的提醒全部標示為看過：提醒文字保留在各筆素材裡，只是不再列為待確認。 */
+  async function markAllReviewed() {
+    setReviewBusy(true); setReviewNote("");
+    try {
+      const result = await responseJson<{ succeeded: number; failed: number }>(await fetch("/api/dojo/english-images", {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "markAllReviewed" }) }));
+      setReviewNote(result.failed ? `已標示 ${result.succeeded} 筆，${result.failed} 筆沒有成功，可以再按一次。` : "");
+      await load();
+    } catch (caught) {
+      setReviewNote(caught instanceof Error ? caught.message : "沒有標示成功，請再試一次。");
+    } finally { setReviewBusy(false); }
+  }
+
   const results = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const rows = (overview?.recent || []).filter(item => {
@@ -181,7 +196,7 @@ export default function ForageHome() {
     watch.observe(end);
     return () => watch.disconnect();
   }, [results.length, limit]);
-  const english = overview?.english ?? { pending: 0, classification: 0, dispatch: 0, errors: 0 };
+  const english = overview?.english ?? { pending: 0, classification: 0, dispatch: 0, errors: 0, review: 0 };
   const captures = overview?.captures ?? { pending: 0, adopted: 0, faded: 0 };
 
   return (
@@ -194,7 +209,13 @@ export default function ForageHome() {
       {loading && <div className="forage-overview-state">正在整理採集概況…</div>}
       {error && <div className="forage-overview-state is-error"><span>{error}</span><button onClick={() => void load()}>重新讀取</button></div>}
       {!loading && !error && english.errors > 0 && (
-        <div className="forage-alert" role="status"><ForageIcon name="alert" /><div><b>有 {english.errors} 筆英文素材需要確認</b><p>分析或同步發生異常，紀錄仍完整保留。</p></div><Link href="/forage/english?stage=error">前往確認</Link></div>
+        <div className="forage-alert" role="status"><ForageIcon name="alert" /><div><b>有 {english.errors} 筆英文素材分析失敗</b><p>原圖與紀錄都還在，打開後按「重新分析」就能補回來。</p></div><Link href="/forage/english?stage=error">前往處理</Link></div>
+      )}
+      {!loading && !error && english.review > 0 && (
+        <div className="forage-alert is-note" role="status"><ForageIcon name="alert" /><div><b>有 {english.review} 筆英文素材留有 AI 的提醒</b><p>分析已經完成，只是 AI 對某些細節沒把握，例如小字模糊。有空再核對，或一次標示為看過。</p>
+          {reviewNote && <p>{reviewNote}</p>}</div>
+          <span className="forage-alert-actions"><Link href="/forage/english?stage=error">逐筆核對</Link>
+            <button type="button" disabled={reviewBusy} onClick={() => void markAllReviewed()}>{reviewBusy ? "標示中…" : "全部標示為看過"}</button></span></div>
       )}
 
       <section className="forage-recent forage-feed" aria-label="收藏素材">

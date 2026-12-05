@@ -4,7 +4,7 @@ import { autoBuildContextUnit } from "@/lib/dojo/englishImageAutoUnit";
 import { isEnglishImageLearningRoute, type EnglishImageEntry, type EnglishImageStatus } from "@/lib/dojo/englishImage";
 import {
   getEnglishImageEntry,
-  listEnglishImageEntries,
+  listEnglishImageEntries, markEnglishImageReviewed,
   moveEnglishImageToCapture,
   routeEnglishImage,
   updateEnglishImageEntry,
@@ -59,8 +59,19 @@ export async function PATCH(req: NextRequest) {
       }
       return NextResponse.json({ entries, failures, succeeded: entries.length, failed: failures.length });
     }
+    if (body.action === "markAllReviewed") {
+      // AI 留有提醒的素材一次標示為看過。提醒文字留在紀錄裡，只把狀態改成已完成。
+      const waiting = (await listEnglishImageEntries()).filter((entry) => entry.analysisStatus === "needs-review").slice(0, 100);
+      let succeeded = 0, failed = 0;
+      // Sequential for the same reason as batchSetStatus: Notion writes are rate-limited.
+      for (const entry of waiting) {
+        try { await markEnglishImageReviewed(entry.id); succeeded++; } catch { failed++; }
+      }
+      return NextResponse.json({ succeeded, failed });
+    }
     const id = typeof body.id === "string" ? body.id : "";
     if (!id) return NextResponse.json({ error: "缺少英文影像 ID" }, { status: 400 });
+    if (body.action === "markReviewed") return NextResponse.json({ entry: await markEnglishImageReviewed(id) });
     if (body.action === "setStatus") {
       const status = statusFrom(body.status);
       if (!status) return NextResponse.json({ error: "整理狀態不正確" }, { status: 400 });

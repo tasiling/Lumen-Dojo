@@ -226,6 +226,15 @@ export default function EnglishImageInbox() {
     catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)); } finally { setBusy(null); }
   }
 
+  async function markReviewed(entry: EnglishImageEntry) {
+    setBusy(entry.id); setError("");
+    try {
+      const result = await json<{ entry: EnglishImageEntry }>(await fetch("/api/dojo/english-images", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: entry.id, action: "markReviewed" }) }));
+      setEntries(current => current.map(item => item.id === result.entry.id ? result.entry : item));
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "沒有標示成功。"); }
+    finally { setBusy(null); }
+  }
+
   async function batchComplete() {
     const selected = entries.filter((entry) => selectedIds.includes(entry.id) && entry.status === "inbox"); if (!selected.length) return;
     const warningCount = selected.filter((entry) => completionWarnings(entry).length > 0).length; const warningCopy = warningCount ? `\n其中 ${warningCount} 筆仍有同步待確認或錯誤；紀錄會保留且不會自動重試。` : "";
@@ -424,6 +433,9 @@ export default function EnglishImageInbox() {
       <section className="english-image-detail-section" hidden={detailTab!=="content"}><h3>圖片英文原文</h3><p>{entry.ocrText||"尚無辨識原文。"}</p><h3>情境補充</h3><p>{entry.contextNote||"尚未補充。"}</p></section>
       <div hidden={detailTab!=="phrases"} className="english-image-actions"><button onClick={()=>void openUnifiedDispatch(entry,"vocab")}>挑選單字</button><button onClick={()=>void openUnifiedDispatch(entry,"context")}>挑選表達與學習單元</button></div>
       <section className="english-image-detail-section" hidden={detailTab!=="history"}><h3>接收與處理歷程</h3><p>整理狀態與外站接收分別保存；成功項目不會因重試而移除。</p><h4>VocabForge</h4>{!entry.vocabForgeExports.length&&!entry.vocabForgeSyncStates.length&&<p>尚無派送紀錄。</p>}{entry.vocabForgeExports.map(x=><p key={x.key}>{x.expression} · {x.result==="existing"?"接收端已有":"已建立"} · {x.focusDecks.join("、")} · {x.syncedAt}</p>)}{entry.vocabForgeSyncStates.map(x=><p key={x.key}>{x.expression} · {({failed:"同步失敗",pending_sync:"等待同步",synced:"已接收",already_exists:"接收端已有"})[x.status]} · 嘗試 {x.attempts} 次{x.lastError&&<small>{x.lastError}</small>}</p>)}<h4>語境修習室</h4>{entry.contextRoomLinks.length?entry.contextRoomLinks.map(x=><p key={x.dispatchId}>{x.projectTitle||x.projectId} ／ {x.unitTitle||x.unitId} · {({synced:"已接收",failed:"失敗，可安全重試",unknown:"結果未知，先查收據",pending:"等待接收"})[x.status]}{x.lastError&&<small>{x.lastError}</small>}</p>):<p>尚無目的地紀錄。</p>}<h4>分析與用量</h4><p>{entry.analysisModel||"尚無模型紀錄"} · {entry.analyzedAt||"尚未分析"}</p><p>輸入 {entry.inputTokens} ／輸出 {entry.outputTokens} tokens · 估計 US${entry.estimatedCostUsd.toFixed(4)}</p><p>例句重製費用 US${(entry.learningUsageRewriteCosts||[]).reduce((sum,x)=>sum+x.estimatedCostUsd,0).toFixed(4)}</p></section>
+      {entry.analysisStatus === "failed" && entry.analysisError && <p className="form-error" role="alert">上次分析沒有完成：{/Unterminated|JSON/.test(entry.analysisError) ? "AI 的回覆太長被截斷。這個問題已經修正，請按「重新分析」。" : entry.analysisError}</p>}
+      {entry.analysisReviewReason && <div className="english-image-review-note"><b>{entry.analysisStatus === "needs-review" ? "AI 的提醒（待核對）" : "AI 的提醒（已看過）"}</b><p>{entry.analysisReviewReason}</p>
+        {entry.analysisStatus === "needs-review" && <button disabled={busy === entry.id} onClick={() => void markReviewed(entry)}>我看過了</button>}</div>}
       <div className="english-image-detail-actions"><button disabled={busy === entry.id || entry.route === "pending"} onClick={() => void action(entry, "analyze")}>{busy === entry.id ? "處理中…" : entry.analysisAttempts ? "重新分析" : "AI 分析"}</button><button className="text-link" disabled={busy === entry.id} onClick={() => void action(entry, "moveToCapture")}>轉為一般素材</button>{entry.status === "inbox" ? <button className="primary" disabled={busy === entry.id} onClick={() => void setEntryStatus(entry, "organized")}>✓ 完成本次整理</button> : <button disabled={busy === entry.id} onClick={() => void setEntryStatus(entry, "inbox")}>重新開啟整理</button>}</div>{entry.analyzedAt && <small className="english-image-usage">{entry.analysisModel}・{entry.inputTokens + entry.outputTokens} tokens・約 US${(entry.estimatedCostUsd + (entry.learningUsageRewriteCosts || []).reduce((sum, charge) => sum + charge.estimatedCostUsd, 0)).toFixed(4)}</small>}
     </section>;
   }

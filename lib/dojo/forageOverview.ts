@@ -13,7 +13,8 @@ export type ForageRecentItem = {
 };
 
 export type ForageOverview = {
-  english: { pending: number; classification: number; dispatch: number; errors: number };
+  /** errors：分析或同步真的失敗；review：分析完成，但 AI 留了提醒待核對。 */
+  english: { pending: number; classification: number; dispatch: number; errors: number; review: number };
   captures: { pending: number; adopted: number; faded: number };
   recent: ForageRecentItem[];
 };
@@ -48,7 +49,8 @@ export function buildForageOverview(
       pending: pendingEnglish.length,
       classification: pendingEnglish.filter((entry) => englishImageStage(entry) === "classification").length,
       dispatch: pendingEnglish.filter((entry) => englishImageStage(entry) === "dispatch").length,
-      errors: pendingEnglish.filter((entry) => englishImageStage(entry) === "error").length,
+      errors: pendingEnglish.filter((entry) => englishImageStage(entry) === "error" && entry.analysisStatus !== "needs-review").length,
+      review: pendingEnglish.filter((entry) => englishImageStage(entry) === "error" && entry.analysisStatus === "needs-review").length,
     },
     captures: {
       pending: captureEntries.filter((entry) => entry.status === "pending").length,

@@ -137,6 +137,11 @@ export async function updateEnglishImageEntry(
   });
 }
 
+/** 本人看過 AI 的提醒：狀態改成已完成，提醒文字保留（派送時仍會帶上）。只對「需要確認」的紀錄有作用。 */
+export async function markEnglishImageReviewed(id: string): Promise<EnglishImageEntry> {
+  return updateEnglishImageEntry(id, (current) => current.analysisStatus === "needs-review" ? { analysisStatus: "completed" } : {});
+}
+
 export async function updateEnglishImageStatus(id: string, status: EnglishImageStatus): Promise<EnglishImageEntry> {
   return updateEnglishImageEntry(id, (current) => withEnglishImageStatus(current, status));
 }
