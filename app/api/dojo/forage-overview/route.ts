@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 import { CAPTURE_CLIP_PURPOSES } from "@/lib/dojo/formal";
 import { captureOriginal } from "@/lib/dojo/refineRecord";
+import { needsGlance } from "@/lib/dojo/forageGlance";
 
 /** The source's own words, cut short, for a card that has no picture to show. */
 function lede(text: string): string {
@@ -37,9 +38,12 @@ export async function GET(request: Request) {
         original: entry.excerpt, note: entry.forageReason || entry.note, c: entry.creativeMaturity, k: entry.sourceKnowledgeMaturity,
         cover: first ? `/api/dojo/captures/${encodeURIComponent(entry.id)}/images/${encodeURIComponent(first.blockId)}` : "",
         images: entry.clip.attachments.length, platform: entry.clip.platform || "",
+        quotes: entry.glance?.quotes ?? [], tags: entry.glance?.tags ?? [],
         lede: lede(own.text || entry.excerpt), form: entry.clip.transcript ? "影片" : entry.clip.threadsPost ? "貼文" : first ? "圖片" : "文字" };
     });
-    return NextResponse.json({ ...overview, recent }, { headers: { "Cache-Control": "private, no-store" } });
+    // How many captures still wait for their card, so the page can make them in the background.
+    const glanceWaiting = captureEntries.filter(entry => needsGlance(captureOriginal(entry).text, entry.glance)).length;
+    return NextResponse.json({ ...overview, recent, glanceWaiting }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : String(error) }, { status: 500 });
   }

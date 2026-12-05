@@ -27,6 +27,8 @@ type CollectionItem = ForageOverview["recent"][number] & {
   c?: "C0" | "C1" | "C2" | "C3"; k?: "K0" | "K1";
   /** First original picture, the card's cover; "" when there is none. */
   cover?: string; images?: number; platform?: string; lede?: string; form?: string;
+  /** 翻閱卡：逐字的重點句與主題標籤。 */
+  quotes?: string[]; tags?: string[];
 };
 
 /** 野採的四個主題色：蜜桃、蜂蜜、薄荷取自野採的漸層，奶茶是中性色。同一個主題永遠是同一色。 */
@@ -52,7 +54,7 @@ function shuffled<T>(rows: T[], seed: number): T[] {
 /** Rough card height, used only to keep the columns even: a picture is tall, text grows with its length. */
 function weight(item: CollectionItem, failed: Set<string>): number {
   const pic = item.cover && !failed.has(item.cover) ? 230 : 0;
-  const words = pic ? 0 : Math.min(item.lede?.length || item.summary.length, 90);
+  const words = pic ? 0 : Math.min((item.quotes?.[0] ?? item.lede)?.length || item.summary.length, 90);
   return 96 + pic + Math.ceil(item.title.length / 11) * 22 + Math.ceil(words / 12) * 22;
 }
 
@@ -70,7 +72,9 @@ function columnsOf(items: CollectionItem[], count: number, failed: Set<string>):
 
 function FeedCard({ item, failed, onFail }: { item: CollectionItem; failed: boolean; onFail: () => void }) {
   const pic = item.cover && !failed;
-  return <Link href={item.href} className={"forage-pin" + (pic ? " has-pic" : " is-note")} data-tint={tintOf(item.topic || item.kind)}>
+  // The picked sentence is the face of the card; without one, the opening of the original.
+  const face = item.quotes?.[0] || item.lede || "";
+  return <Link href={item.href} className={"forage-pin" + (pic ? " has-pic" : " is-note")} data-tint={tintOf(item.tags?.[0] || item.topic || item.kind)}>
     {pic && <span className="forage-pin-pic">
       <Image src={item.cover!} alt="" width={600} height={760} unoptimized loading="lazy" onError={onFail} />
       {(item.images ?? 0) > 1 && <span className="forage-pin-count">{item.images} 張</span>}
@@ -80,14 +84,16 @@ function FeedCard({ item, failed, onFail }: { item: CollectionItem; failed: bool
         {item.form && <span>{item.form}</span>}
         {item.platform && <span>{item.platform}</span>}
       </span>
-      {!pic && item.lede && <span className="forage-pin-lede">{item.lede}</span>}
+      {!pic && face && <span className="forage-pin-lede">{face}</span>}
+      {pic && item.quotes?.[0] && <span className="forage-pin-lede is-short">{item.quotes[0]}</span>}
       <b className="forage-pin-title">{item.title}</b>
-      {!pic && !item.lede && item.summary && <span className="forage-pin-lede is-summary">{item.summary}</span>}
+      {!pic && !face && item.summary && <span className="forage-pin-lede is-summary">{item.summary}</span>}
+      {(item.tags?.length ?? 0) > 0 && <span className="forage-pin-topics">{item.tags!.map(tag => <span key={tag}>#{tag}</span>)}</span>}
       <small className="forage-pin-meta">{item.topic} · {capturedDate(item.capturedAt)}{item.c ? ` · ${item.c}` : ""}</small>
     </span>
   </Link>;
 }
-type CollectionOverview = Omit<ForageOverview, "recent"> & { recent: CollectionItem[] };
+type CollectionOverview = Omit<ForageOverview, "recent"> & { recent: CollectionItem[]; glanceWaiting?: number };
 
 export default function ForageHome() {
   const [overview, setOverview] = useState<CollectionOverview | null>(null);
@@ -112,16 +118,50 @@ export default function ForageHome() {
   const [seed, setSeed] = useState(() => Math.floor(Date.now() / 86_400_000));
   const [limit, setLimit] = useState(24);
   const [failed, setFailed] = useState<Set<string>>(() => new Set());
+  const [tag, setTag] = useState("");
+  const [glanceNote, setGlanceNote] = useState("");
+  const glanceBusy = useRef(false);
   const [columns, setColumns] = useState(2);
   const more = useRef<HTMLDivElement | null>(null);
   const results = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const rows = (overview?.recent || []).filter(item => {
-      const body = [item.title, item.original, item.note, item.summary, item.topic, item.purpose].join(" ").toLowerCase();
-      return (!topic || item.topic === topic) && (!purpose || item.purpose === purpose) && words.every(word => body.includes(word));
+      const body = [item.title, item.original, item.note, item.summary, item.topic, item.purpose, ...(item.quotes ?? []), ...(item.tags ?? [])].join(" ").toLowerCase();
+      return (!topic || item.topic === topic) && (!purpose || item.purpose === purpose) && (!tag || Boolean(item.tags?.includes(tag))) && words.every(word => body.includes(word));
     });
     return rediscover ? shuffled(rows, seed) : rows;
-  }, [overview, query, topic, purpose, rediscover, seed]);
+  }, [overview, query, topic, purpose, tag, rediscover, seed]);
+  const topTags = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of overview?.recent ?? []) for (const t of item.tags ?? []) counts.set(t, (counts.get(t) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 14);
+  }, [overview]);
+
+  // 還沒有翻閱卡的採集在背景整理：一次三則，做完重新讀取，直到沒有或被額度擋下。每次開頁最多跑六輪。
+  const waiting = overview?.glanceWaiting ?? 0;
+  useEffect(() => {
+    if (!waiting || glanceBusy.current) return;
+    glanceBusy.current = true;
+    let active = true;
+    void (async () => {
+      let left = waiting;
+      for (let round = 0; round < 6 && left > 0 && active; round++) {
+        if (active) setGlanceNote(`正在替 ${left} 則採集挑重點句…`);
+        try {
+          const result = await responseJson<{ made: number; remaining: number; reason: string }>(await fetch("/api/dojo/forage-glance", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "run" }) }));
+          if (!active) return;
+          if (result.made) setOverview(await responseJson<CollectionOverview>(await fetch("/api/dojo/forage-overview?view=collection", { cache: "no-store" })));
+          if (result.reason || !result.made) { setGlanceNote(result.reason); return; }
+          left = result.remaining;
+        } catch { if (active) setGlanceNote(""); return; }
+      }
+      if (active) setGlanceNote("");
+    })();
+    return () => { active = false; };
+    // Runs once per page visit: the reloads inside must not start it again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting > 0]);
   const shown = results.slice(0, limit);
   const feed = useMemo(() => columnsOf(shown, columns, failed), [shown, columns, failed]);
 
@@ -172,6 +212,11 @@ export default function ForageHome() {
           </div>
           <p>C 值看創作成熟度：C0 剛收下，C1 知道為何想留，C2 已有切角，C3 已準備好創作。K 值看來源處理進度：K0 待整理出處，K1 可回查來源。</p>
         </details>
+        {topTags.length > 0 && <div className="forage-feed-tags" role="group" aria-label="主題">
+          <button type="button" aria-pressed={!tag} onClick={()=>{setTag("");setLimit(24)}}>全部</button>
+          {topTags.map(([name, count]) => <button type="button" key={name} aria-pressed={tag===name} onClick={()=>{setTag(tag===name?"":name);setLimit(24)}}>#{name}<small>{count}</small></button>)}
+        </div>}
+        {glanceNote && <p className="forage-feed-count" role="status">{glanceNote}</p>}
         {overview && <p className="forage-feed-count" role="status">{results.length} 筆收藏{rediscover ? "，隨機排列" : "，由新到舊"}</p>}
         <div className="forage-masonry" style={{gridTemplateColumns:`repeat(${columns},minmax(0,1fr))`}}>
           {feed.map((col, index) => <div className="forage-masonry-col" key={index}>

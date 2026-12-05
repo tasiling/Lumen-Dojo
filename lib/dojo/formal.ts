@@ -1,6 +1,7 @@
 import {normalizeCaptureContext,type CaptureContext} from "./captureContext";
 import { IMAGE_TEXT_MAX_IMAGES, normalizeImageText, type CaptureImageText } from "./captureImageText";
 import { normalizeVideoAnalysis, type VideoAnalysis } from "./videoAnalysis";
+import { normalizeGlance } from "./forageGlance";
 import {
   GUANGFA,
   GUANGXING,
@@ -441,6 +442,8 @@ export type CaptureEntry = {
   contentType: CaptureContentType | null;
   forageSummary: string;
   forageReason: string;
+  /** 翻閱卡：AI 從原文逐字挑出的重點句與主題標籤。見 forageGlance.ts。 */
+  glance?: import("./forageGlance").CaptureGlance;
   explorationRecords: CaptureExplorationRecord[];
   knowledgeLinks: CaptureKnowledgeLink[];
   learningTracks: LearningTrackKey[];
@@ -1183,6 +1186,7 @@ export function normalizeCaptureEntry(
     contentType,
     forageSummary: stringValue(source.forageSummary, legacyWeavingNote).trim().slice(0, 5000),
     forageReason: (stringValue(source.forageReason).trim() || stringValue(source.note).trim()).slice(0, 3000),
+    ...(normalizeGlance(source.glance) ? { glance: normalizeGlance(source.glance) } : {}),
     explorationRecords,
     knowledgeLinks,
     learningTracks,
@@ -1229,6 +1233,7 @@ export function captureContent(entry: CaptureEntry): FormalCaptureContent {
     contentType: entry.contentType,
     forageSummary: entry.forageSummary,
     forageReason: entry.forageReason,
+    ...(entry.glance ? { glance: entry.glance } : {}),
     explorationRecords: entry.explorationRecords,
     knowledgeLinks: entry.knowledgeLinks,
     learningTracks: entry.learningTracks,

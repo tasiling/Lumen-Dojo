@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { TodayCalendarIcon, TodayGlassMotif } from "@/app/components/TodayCalendarArt";
 import { TODAY_REALM_PALETTE } from "@/lib/dojo/todayCalendarUi";
 import EntryMeasurePanel from "@/app/components/EntryMeasurePanel";
+import ForageDailyCard from "@/app/components/ForageDailyCard";
 import ManifestationMilestoneCapture from "@/app/components/ManifestationMilestoneCapture";
 import { carryDateOptions, fmtDateWD } from "@/lib/closing/notionFormat";
 import { SPACES, type SpaceKey } from "@/lib/dojo/constants";
@@ -1203,6 +1204,8 @@ export default function TodayPage() {
               </div>
             )}
           </section>
+
+          <ForageDailyCard />
 
           <section className="spaces-shortcut">
             <div className="section-heading">

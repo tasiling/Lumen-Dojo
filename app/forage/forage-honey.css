@@ -200,3 +200,17 @@
 .dojo.dojo-ui.forage-shell .forage-ui .forage-feed-more {justify-self:center;min-width:180px}
 .dojo.dojo-ui.forage-shell .forage-ui .forage-feed-end {text-align:center;font-size:.8125rem;color:var(--v2-muted)}
 @media(min-width:760px){.dojo.dojo-ui.forage-shell .forage-ui .forage-feed-bar {grid-template-columns:minmax(0,1fr) auto} .dojo.dojo-ui.forage-shell .forage-ui .forage-masonry,.dojo.dojo-ui.forage-shell .forage-ui .forage-masonry-col {gap:14px}}
+
+/* 翻閱卡：主題標籤列（可橫向滑動）、卡片上的標籤與圖片卡的重點句 */
+.dojo.dojo-ui.forage-shell .forage-ui .forage-feed-tags {display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.dojo.dojo-ui.forage-shell .forage-ui .forage-feed-tags::-webkit-scrollbar {display:none}
+.dojo.dojo-ui.forage-shell .forage-ui .forage-feed-tags button {flex:none;min-height:36px;padding:4px 12px;border-radius:999px;font-size:.8125rem;white-space:nowrap}
+.dojo.dojo-ui.forage-shell .forage-ui .forage-feed-tags button small {margin-left:5px;color:var(--v2-muted);font-size:.6875rem}
+.dojo.dojo-ui.forage-shell .forage-ui .forage-feed-tags button[aria-pressed="true"] {background:var(--forage-honey);border-color:var(--forage-honey-border);font-weight:700}
+.dojo.dojo-ui.forage-shell .forage-ui .forage-pin-topics {display:flex;flex-wrap:wrap;gap:2px 8px;font-size:.6875rem;color:var(--v2-ink);opacity:.75}
+.dojo.dojo-ui.forage-shell .forage-ui .forage-pin-lede.is-short {font-size:.8125rem;line-height:1.6;-webkit-line-clamp:3}
+.dojo.dojo-ui.forage-shell .forage-ui .forage-glance {display:grid;gap:8px;padding:12px 14px;border:1px solid var(--v2-border);border-radius:14px;background:var(--v2-surface)}
+.dojo.dojo-ui.forage-shell .forage-ui .forage-glance blockquote {margin:0;padding:8px 12px;border-left:4px solid var(--forage-honey-border);border-radius:0 10px 10px 0;background:var(--forage-yellow);overflow-wrap:anywhere}
+.dojo.dojo-ui.forage-shell .forage-ui .forage-glance-row {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.dojo.dojo-ui.forage-shell .forage-ui .forage-glance-row input {flex:1 1 180px;min-width:0;min-height:40px}
+.dojo.dojo-ui.forage-shell .forage-ui .forage-glance small {color:var(--v2-muted)}

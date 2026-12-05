@@ -6234,3 +6234,15 @@
 /* 從閱讀卡與覺察紀錄帶去織光堂 */
 .dojo .awareness-weave,.dojo .reading-weave-link { display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface,#fff);color:inherit;font-size:.875rem;text-decoration:none;font-weight:600 }
 .dojo .awareness-block.is-saved li { display:grid;gap:6px;margin-bottom:10px }
+
+/* 今天頁的「野採・今日一拾」 */
+.dojo .forage-daily { display: grid; gap: 8px; }
+.dojo .forage-daily h2 { margin: 0; font-size: 1rem; }
+.dojo .forage-daily blockquote { margin: 0; padding: 10px 14px; border-left: 4px solid #EFB873; border-radius: 0 12px 12px 0; background: #FBF1DC; line-height: 1.7; overflow-wrap: anywhere; }
+.dojo .forage-daily p { margin: 0; overflow-wrap: anywhere; }
+.dojo .forage-daily-title { font-size: .875rem; color: var(--muted); }
+.dojo .forage-daily-tags { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .8125rem; }
+.dojo .forage-daily-reason { font-size: .875rem; }
+.dojo .forage-daily-reason b { display: block; font-size: .75rem; color: var(--muted); }
+.dojo .forage-daily-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dojo .forage-daily-actions :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); font: inherit; font-size: .9375rem; text-decoration: none; }
